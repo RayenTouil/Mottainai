@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/mottainai_logo.svg" alt="MOTTAINAI · もったいない · What a waste! · Paddle · Collect · Recycle" width="100%">
+<img src="docs/media/mottainai_logo.svg" alt="MOTTAINAI · もったいない · What a waste! · لين الخسارة · Paddle · Collect · Recycle" width="100%">
 
 ![3rd place](https://img.shields.io/badge/🥉_3rd_place-Green_Hackathon_2026-cd7f32)
 ![Unity 6](https://img.shields.io/badge/Unity-6-000000?logo=unity)
@@ -202,7 +202,7 @@ SUP'COM engineering students.
 ## 🙏 Credits
 
 - **3D models** from [Poly Pizza](https://poly.pizza): [Quaternius](https://quaternius.com) (CC0); *Soda Can* by jeremy, *Elm tree* and *Palm tree* by Poly by Google, *Pine Tree* by Danni Bittman, *Iceberg 1* by S. Paul Michael ([CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/)). Full list: [`CREDITS.md`](Mottainai/Assets/_Mottainai/Resources/Models/CREDITS.md).
-- **Fonts:** [Fredoka](https://fonts.google.com/specimen/Fredoka), [Nunito Sans](https://fonts.google.com/specimen/Nunito+Sans), [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c) (もったいない in the logo) ([SIL OFL](docs/presentation/assets/fonts/OFL.txt)).
+- **Fonts:** [Fredoka](https://fonts.google.com/specimen/Fredoka), [Nunito Sans](https://fonts.google.com/specimen/Nunito+Sans), [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c) (もったいない in the logo), [Baloo Bhaijaan 2](https://fonts.google.com/specimen/Baloo+Bhaijaan+2) (لين الخسارة in the logo) ([SIL OFL](docs/presentation/assets/fonts/OFL.txt)).
 - **Data:** WWF, *Stop the Flood of Plastic* (2019) · OECD, *Global Plastics Outlook* (2022) · Newzoo, *Global Games Market Report* (2024).
 
 ---
