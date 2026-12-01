@@ -129,11 +129,11 @@ Phones only send gestures; the server decides everything (Cloudflare Worker + Du
 
 ## 🎬 Demo
 
-[![Demo: two phones, one raft](docs/media/demo_preview_hd.webp)](docs/media/MOTTAINAI_Demo.mp4)
+[![Demo: two phones, one raft](docs/media/demo_preview_hd.webp)](https://rayentouil.github.io/Mottainai/media/MOTTAINAI_Demo.mp4)
 
 <sub>Two real phones, one raft: Rayen (right paddler) and Yassine (left paddler) join room BCFJ, then paddle together down the river.</sub>
 
-▶️ [Watch the full demo video (MP4)](docs/media/MOTTAINAI_Demo.mp4)
+▶️ [Watch the full demo video (MP4)](https://rayentouil.github.io/Mottainai/media/MOTTAINAI_Demo.mp4)
 
 🎤 **Pitch presentation:** [rayentouil.github.io/Mottainai/presentation](https://rayentouil.github.io/Mottainai/presentation/) · source: [`docs/presentation/index.html`](docs/presentation/index.html)
 <sub>Keys: Enter to start · Space / → next · F fullscreen · P presenter view · ? help</sub>
