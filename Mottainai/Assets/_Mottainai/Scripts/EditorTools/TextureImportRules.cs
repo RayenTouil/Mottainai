@@ -10,12 +10,14 @@ namespace Mottainai.EditorTools
     public class TextureImportRules : AssetPostprocessor
     {
         const string Root = "Assets/_Mottainai/Resources/Textures/PBR/";
+        public const string WaterRoot = "Assets/_Mottainai/Resources/Textures/Water/";
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 1; // unchanged: the water rule only touches new files (no PBR re-import)
 
         void OnPreprocessTexture()
         {
             string path = assetPath.Replace('\\', '/');
+            if (path.StartsWith(WaterRoot) && assetImporter is TextureImporter wi) { Water(wi, Path.GetFileNameWithoutExtension(path)); return; }
             if (!path.StartsWith(Root) || !(assetImporter is TextureImporter ti)) return;
             string name = Path.GetFileNameWithoutExtension(path);
             bool terrain = name.StartsWith("terrain_");
@@ -52,6 +54,26 @@ namespace Mottainai.EditorTools
                 name = "Android", overridden = true, maxTextureSize = 8192,
                 format = map == "normal" ? TextureImporterFormat.ASTC_5x5 : map == "mask" ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6,
             });
+        }
+
+        /// gfx v3 phase 4: water detail normals (RG) and foam (R lace, G streak noise, B bubbles), 512 px tiles, all linear.
+        static void Water(TextureImporter ti, string name)
+        {
+            bool normal = name.Contains("detail");
+            ti.textureType = TextureImporterType.Default;
+            ti.textureShape = TextureImporterShape.Texture2D;
+            ti.sRGBTexture = false;
+            ti.alphaSource = TextureImporterAlphaSource.None;
+            ti.mipmapEnabled = true;
+            ti.mipmapFilter = TextureImporterMipFilter.KaiserFilter;
+            ti.isReadable = false;
+            ti.wrapMode = TextureWrapMode.Repeat;
+            ti.filterMode = FilterMode.Trilinear;
+            ti.anisoLevel = 4;
+            ti.maxTextureSize = 512;
+            ti.textureCompression = TextureImporterCompression.Compressed;
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 512, format = normal ? TextureImporterFormat.BC5 : TextureImporterFormat.DXT1 });
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 512, format = normal ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6 });
         }
     }
 }

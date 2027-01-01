@@ -98,7 +98,7 @@ namespace Mottainai.Client
                 float side = (h & 1) == 0 ? -1f : 1f;
                 if (((h >> 4) % 10) >= 6) continue;
                 float x = side * (hw + 2.2f), z = c * FenceSpacing;
-                fenceB.Add(new Vector3(x, Ground(x, z) - 0.05f, z), 0f, Vector3.one);
+                fenceB.Add(WaterSim.Widen(new Vector3(x, Ground(x, z) - 0.05f, z)), 0f, Vector3.one);
             }
             int cc = Mathf.FloorToInt((raft.z - 20f) / CottageSpacing);
             for (int c = cc; c < cc + CottageCount; c++)
@@ -106,17 +106,17 @@ namespace Mottainai.Client
                 uint h = Hash(c * 31 + 9);
                 float side = (c & 1) == 0 ? 1f : -1f;
                 float x = side * (hw + 14f + (h % 8)), z = c * CottageSpacing + 25f + (h >> 6) % 15;
-                cottageB.Add(new Vector3(x, Ground(x, z) - 0.1f, z), side > 0f ? -90f + (h >> 10) % 30 : 90f - (h >> 10) % 30, Vector3.one);
+                cottageB.Add(WaterSim.Widen(new Vector3(x, Ground(x, z) - 0.1f, z)), side > 0f ? -90f + (h >> 10) % 30 : 90f - (h >> 10) % 30, Vector3.one);
             }
             int dc = Mathf.FloorToInt((raft.z + 10f) / 140f);
             float dside = (dc & 1) == 0 ? -1f : 1f;
-            dockB.Add(new Vector3(dside * hw, 0f, dc * 140f + 70f), dside < 0f ? 180f : 0f, Vector3.one);
+            dockB.Add(WaterSim.Widen(new Vector3(dside * hw, 0f, dc * 140f + 70f)), dside < 0f ? 180f : 0f, Vector3.one);
             int bc = Mathf.FloorToInt((raft.z - 20f) / BinSpacing);
             for (int c = bc; c < bc + BinGroups; c++)
             {
                 float side = (c & 1) == 0 ? -1f : 1f;
                 float x = side * (hw + 3.4f), z = c * BinSpacing + 12f;
-                binB.Add(new Vector3(x, Ground(x, z), z), side < 0f ? 90f : -90f, Vector3.one);
+                binB.Add(WaterSim.Widen(new Vector3(x, Ground(x, z), z)), side < 0f ? 90f : -90f, Vector3.one);
             }
         }
 

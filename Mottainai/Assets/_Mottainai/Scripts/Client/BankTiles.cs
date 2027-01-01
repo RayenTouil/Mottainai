@@ -9,6 +9,8 @@ namespace Mottainai.Client
     public class BankTiles : MonoBehaviour
     {
         public static BankTiles Instance { get; private set; }
+        public BankTileSet Set => set;
+        public Material TerrainMaterial => terrain;
         const int SlotsPerSide = 6;
 
         BankTileSet set;
@@ -71,6 +73,9 @@ namespace Mottainai.Client
                     r.lightProbeUsage = LightProbeUsage.Off;
                     r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                     lods[l] = new LOD(l == 0 ? 0.3f : l == 1 ? 0.1f : 0.0001f, new Renderer[] { r });
+                    var lb = s.tiles[0].lod0.bounds; // phase 4: the terrain shader shifts banks up to 30 m outward on the lake
+                    lb.Expand(new Vector3(2f * WaterSim.LakeWiden, 0f, 0f));
+                    r.localBounds = lb;
                 }
                 var g = sl.t.gameObject.AddComponent<LODGroup>();
                 g.SetLODs(lods);
@@ -190,7 +195,7 @@ namespace Mottainai.Client
                     uint h = Noise.Hash(i, sl.tile * 31 + sl.side, (uint)sl.cell);
                     if (Noise.Hash01(h) >= Density((Flora)k, scatterTier)) continue;
                     float scale = 0.5f + 1.5f * (p.w - (int)p.w) / 0.999f;
-                    var pos = new Vector3(sx * (hw + p.x), p.y, z0 + (sl.mirror ? len - p.z : p.z));
+                    var pos = WaterSim.Widen(new Vector3(sx * (hw + p.x), p.y, z0 + (sl.mirror ? len - p.z : p.z)));
                     flora[k].Add(pos, Noise.Hash01(Noise.Hash(h)) * 360f, Vector3.one * scale);
                 }
             }

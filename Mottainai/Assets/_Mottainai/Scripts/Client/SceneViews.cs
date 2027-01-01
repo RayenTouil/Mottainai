@@ -12,7 +12,6 @@ namespace Mottainai.Client
         MeshRenderer bubbleRenderer;
         float leftAnim = -1f, rightAnim = -1f, armAnim = -1f;
         bool leftBack, rightBack;
-        float bob;
 
         public static RaftView Create(Transform parent, ContentService content)
         {
@@ -169,11 +168,23 @@ namespace Mottainai.Client
         public Vector3 PaddleTip(bool left) => transform.TransformPoint(new Vector3(left ? -1.5f : 1.5f, 0f, -0.35f));
         public Vector3 CollectorHand => transform.TransformPoint(new Vector3(0, 1.2f, 1.1f));
 
+        float smY, smPitch, smRoll;
+        bool poseInit;
+
+        /// Rides the same Gerstner waves as the water shader (WaterSim): hull sampled fore/aft/port/starboard, with inertia.
         public void SetPose(Vector3 pos, float heading)
         {
-            bob += Time.deltaTime;
-            transform.localPosition = pos + Vector3.up * (0.04f * Mathf.Sin(bob * 2.1f));
-            transform.localRotation = Quaternion.Euler(1.5f * Mathf.Sin(bob * 1.7f), heading * Mathf.Rad2Deg, 2f * Mathf.Sin(bob * 1.3f));
+            float s = Mathf.Sin(heading), c = Mathf.Cos(heading);
+            const float hx = 1.0f, hz = 1.1f;
+            float hF = WaterSim.Height(pos.x + s * hz, pos.z + c * hz), hB = WaterSim.Height(pos.x - s * hz, pos.z - c * hz);
+            float hR = WaterSim.Height(pos.x + c * hx, pos.z - s * hx), hL = WaterSim.Height(pos.x - c * hx, pos.z + s * hx);
+            float y = (hF + hB + hR + hL) * 0.25f;
+            float pitch = Mathf.Atan2(hB - hF, 2f * hz) * Mathf.Rad2Deg, roll = Mathf.Atan2(hR - hL, 2f * hx) * Mathf.Rad2Deg;
+            float k = poseInit ? 1f - Mathf.Exp(-Time.deltaTime * 7f) : 1f;
+            poseInit = true;
+            smY = Mathf.Lerp(smY, y, k); smPitch = Mathf.Lerp(smPitch, pitch, k); smRoll = Mathf.Lerp(smRoll, roll, k);
+            transform.localPosition = pos + Vector3.up * smY;
+            transform.localRotation = Quaternion.Euler(smPitch, heading * Mathf.Rad2Deg, smRoll);
         }
 
         public void SetShield(float left, float blinkTime)
@@ -243,8 +254,25 @@ namespace Mottainai.Client
 
     public class WaterView : MonoBehaviour
     {
-        void OnTier(GfxTier t) { if (mat != null) mat.SetFloat("_Tier", (int)t); }
-        void OnDestroy() => GraphicsTier.Changed -= OnTier;
+        void OnTier(GfxTier t)
+        {
+            if (mat == null || !mat.HasProperty("_SrcBlend")) return;
+            bool low = t == GfxTier.Low; // Low: alpha-blended over the riverbed; High/Ultra: refraction from the opaque texture
+            mat.SetFloat("_Tier", (int)t);
+            mat.SetFloat("_SrcBlend", low ? (float)UnityEngine.Rendering.BlendMode.SrcAlpha : (float)UnityEngine.Rendering.BlendMode.One);
+            mat.SetFloat("_DstBlend", low ? (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha : (float)UnityEngine.Rendering.BlendMode.Zero);
+            if (low) mat.EnableKeyword("MN_WATER_LOW"); else mat.DisableKeyword("MN_WATER_LOW");
+        }
+        void OnDestroy() { GraphicsTier.Changed -= OnTier; flow?.Dispose(); }
+        public FlowField Flow => flow;
+        public PlanarReflection Reflection => reflection;
+        public LakeProbe Probe => probe;
+        FlowField flow;
+        RiverBed bed;
+        FloatingLeaves leaves;
+        LakeBuoys buoys;
+        PlanarReflection reflection;
+        LakeProbe probe;
         Transform waterT, bankL, bankR, sandL, sandR, shadeL, shadeR;
         Material mat;
         readonly List<Transform> trees = new List<Transform>();
@@ -267,21 +295,34 @@ namespace Mottainai.Client
             mat = shader != null ? new Material(shader) : VisualFactory.Lit(new Color(0.2f, 0.55f, 0.7f));
             if (shader != null)
             {
-                mat.SetFloat("_Flow", 0.4f);
                 mat.SetFloat("_HalfWidth", t.riverWidth * 0.5f);
-                mat.SetFloat("_Tier", ArtV3.Tier);
                 mat.SetTexture("_Caustics", ArtV3.Caustics());
+                mat.SetTexture("_DetailA", Resources.Load<Texture2D>("Textures/Water/water_detail_a"));
+                mat.SetTexture("_DetailB", Resources.Load<Texture2D>("Textures/Water/water_detail_b"));
+                mat.SetTexture("_FoamTex", Resources.Load<Texture2D>("Textures/Water/water_foam"));
+                OnTier(GraphicsTier.Current);
                 GraphicsTier.Changed += OnTier;
             }
             ApplyContent(content);
             float hw = t.riverWidth * 0.5f;
             var wgo = new GameObject("WaterMesh");
             wgo.transform.SetParent(transform, false);
-            wgo.AddComponent<MeshFilter>().sharedMesh = Grid(hw * 2f + 6f, 150f, 16, 150); // 4.8k tris, 1 vertex per metre
+            wgo.layer = PlanarReflection.WaterLayer; // never drawn into its own reflection / lake probe
+            wgo.AddComponent<MeshFilter>().sharedMesh = Grid(hw * 2f + 6f, 24); // 1.25 m columns, 1 m rows to 100 m then 2 m
             var mr = wgo.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             waterT = wgo.transform;
+
+            // phase 4 systems: flow map, riverbed, floating leaves, lake buoys, Low-tier lake probe
+            var tiles = BankTiles.Instance;
+            flow = FlowField.Create(tiles != null ? tiles.Set : null);
+            bed = new RiverBed(transform, tiles != null ? tiles.TerrainMaterial : VisualFactory.Lit(ArtV3.Hex("#C9B27E"), Surf.Sand), tiles != null ? tiles.Set.length : 48f);
+            leaves = new FloatingLeaves(this);
+            buoys = new LakeBuoys(this);
+            probe = new LakeProbe(transform, new Color(0.62f, 0.84f, 0.95f));
 
             if (BankTiles.Instance != null) return; // baked valley tiles replace the bank boxes and tree GameObjects
             var grass = VisualFactory.Lit(ArtV3.Grass);
@@ -340,13 +381,18 @@ namespace Mottainai.Client
             mapsApplied = true;
         }
 
-        static Mesh Grid(float w, float l, int nx, int nz)
+        /// Water grid in unwidened river space (the shader widens it into the lake): rows every 1 m from -40 to +100 m,
+        /// then every 2 m to +180 m (no gap at the far plane on the open lake).
+        static Mesh Grid(float w, int nx)
         {
+            const int near = 140, far = 40;
+            int nz = near + far;
+            float l = 220f;
             var v = new Vector3[(nx + 1) * (nz + 1)];
             var tris = new int[nx * nz * 6];
             for (int z = 0; z <= nz; z++)
                 for (int x = 0; x <= nx; x++)
-                    v[z * (nx + 1) + x] = new Vector3(-w * 0.5f + w * x / nx, 0, -40f + l * z / nz);
+                    v[z * (nx + 1) + x] = new Vector3(-w * 0.5f + w * x / nx, 0, -40f + (z <= near ? z : near + (z - near) * 2f));
             int k = 0;
             for (int z = 0; z < nz; z++)
                 for (int x = 0; x < nx; x++)
@@ -358,12 +404,25 @@ namespace Mottainai.Client
             var m = new Mesh { name = "WaterGrid", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             m.vertices = v; m.triangles = tris;
             m.RecalculateNormals();
-            m.bounds = new Bounds(new Vector3(0, 0, l * 0.5f - 40f), new Vector3(w, 4f, l));
+            m.bounds = new Bounds(new Vector3(0, 0, l * 0.5f - 40f), new Vector3(w + 2f * WaterSim.LakeWiden * 2f, 4f, l));
             return m;
         }
 
-        public void Follow(Vector3 raft)
+        /// Gameplay camera for the mirror-lake reflection (High/Ultra).
+        public void AttachCamera(Camera cam)
         {
+            if (reflection == null) reflection = PlanarReflection.Create(transform, cam);
+            else reflection.Target = cam;
+        }
+
+        public void Follow(Vector3 raft, int seed)
+        {
+            WaterSim.Push(raft.z);
+            if (flow != null) { flow.Follow(raft.z, seed); flow.Flush(); }
+            bed?.Follow(raft.z);
+            leaves?.Update(raft, Mathf.Min(Time.deltaTime, 0.1f));
+            buoys?.Update(raft);
+            probe?.Update(raft.z, seed);
             float z = Mathf.Floor(raft.z / 2f) * 2f;
             waterT.localPosition = new Vector3(0, 0, z);
             if (bankL == null) return;

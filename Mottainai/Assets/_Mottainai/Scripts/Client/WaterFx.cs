@@ -65,7 +65,7 @@ namespace Mottainai.Client
         }
     }
 
-    /// CPU-rasterized water effects map (global _MottainaiFx, R = obstacle foam, G = waste dirt, B = raft wake)
+    /// CPU-rasterized water effects map (global _MottainaiFx, R = obstacle foam, G = waste dirt, B = raft wake, A = Low raft smear)
     /// covering a window around the raft. One texture fetch per water pixel instead of dozens of loop iterations.
     public class WaterFxMap
     {
@@ -117,6 +117,21 @@ namespace Mottainai.Client
                     float dx = x0 + (ix + 0.5f) * TX - cx;
                     float d = Mathf.Sqrt(dx * dx + dz * dz);
                     Put(ix, iz, ch, (1f - d * inv) * strength);
+                }
+            }
+        }
+
+        /// Soft ellipse into the alpha channel (Low tier fake raft reflection on the lake).
+        public void Smear(float cx, float cz, float rx, float rz, float strength)
+        {
+            Bounds(cx, cz, Mathf.Max(rx, rz), out int ix0, out int ix1, out int iz0, out int iz1);
+            for (int iz = iz0; iz <= iz1; iz++)
+            {
+                float dz = (z0 + (iz + 0.5f) * TZ - cz) / rz;
+                for (int ix = ix0; ix <= ix1; ix++)
+                {
+                    float dx = (x0 + (ix + 0.5f) * TX - cx) / rx;
+                    Put(ix, iz, 3, (1f - Mathf.Sqrt(dx * dx + dz * dz)) * 1.6f * strength);
                 }
             }
         }

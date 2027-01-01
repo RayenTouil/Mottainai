@@ -11,6 +11,10 @@ namespace Mottainai.Client
         public float[] u;            // cross-section samples
         public int rows;             // LOD0 rows along z, spacing length / (rows - 1)
         public Tile[] tiles;
+        // gfx v3 phase 4 flow map (RiverFlowBaker): columns over u in [flowU0, flowU0 + cols * texel], rows over z in [0, length]
+        public int flowCols, flowRows;
+        public float flowU0, flowTexel = 0.5f;
+        public bool HasFlow => flowCols > 0 && tiles != null && tiles.Length > 0 && tiles[0].flow != null && tiles[0].flow.Length == flowCols * flowRows * 4;
 
         [System.Serializable]
         public class Tile
@@ -19,6 +23,7 @@ namespace Mottainai.Client
             public Mesh lod0, lod1, lod2;
             public float[] heights;   // rows * u.Length, row-major by z
             public Vector4[] scatter; // (u, y, z, kind + scale01 * 0.999), scale = 0.5 + 1.5 * scale01
+            public byte[] flow, flowMirror; // RGBA per texel (FlowField encoding, x = outward u), as laid out and z-mirrored
         }
 
         public float Height(int tile, float uu, float z)

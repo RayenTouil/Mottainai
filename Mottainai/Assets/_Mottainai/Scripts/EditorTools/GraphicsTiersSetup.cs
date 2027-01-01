@@ -91,7 +91,14 @@ namespace Mottainai.EditorTools
         static void ConfigureAsset(UniversalRenderPipelineAsset rp, UniversalRendererData data, int t)
         {
             var so = new SerializedObject(rp);
-            Set(so, "m_RendererDataList", p => { p.arraySize = 1; p.GetArrayElementAtIndex(0).objectReferenceValue = data; });
+            // phase 4: renderer 1 = the Low renderer (Forward, no SSAO) for the mirror-lake planar reflection camera
+            var low = Renderer(0);
+            Set(so, "m_RendererDataList", p =>
+            {
+                p.arraySize = t == 0 ? 1 : 2;
+                p.GetArrayElementAtIndex(0).objectReferenceValue = data;
+                if (t > 0) p.GetArrayElementAtIndex(1).objectReferenceValue = low;
+            });
             Set(so, "m_DefaultRendererIndex", p => p.intValue = 0);
             Set(so, "m_MSAA", p => p.intValue = t == 2 ? 4 : 2);
             Set(so, "m_RenderScale", p => p.floatValue = 1f);
@@ -100,8 +107,8 @@ namespace Mottainai.EditorTools
             Set(so, "m_ColorGradingMode", p => p.intValue = t >= 1 ? 1 : 0);
             Set(so, "m_ColorGradingLutSize", p => p.intValue = 32);
             Set(so, "m_RequireDepthTexture", p => p.boolValue = t >= 1);
-            Set(so, "m_RequireOpaqueTexture", p => p.boolValue = t == 2);
-            Set(so, "m_OpaqueDownsampling", p => p.intValue = 0);
+            Set(so, "m_RequireOpaqueTexture", p => p.boolValue = t >= 1);       // phase 4: water refraction on High/Ultra
+            Set(so, "m_OpaqueDownsampling", p => p.intValue = t == 1 ? 1 : 0);  // High: 2x bilinear, Ultra: full res
             Set(so, "m_MainLightRenderingMode", p => p.intValue = 1);
             Set(so, "m_MainLightShadowsSupported", p => p.boolValue = t >= 1);
             Set(so, "m_MainLightShadowmapResolution", p => p.intValue = t == 2 ? 4096 : 2048);
@@ -168,7 +175,7 @@ namespace Mottainai.EditorTools
                 QualitySettings.enableLODCrossFade = i >= 1;
                 QualitySettings.anisotropicFiltering = i == 0 ? AnisotropicFiltering.Disable : i == 1 ? AnisotropicFiltering.Enable : AnisotropicFiltering.ForceEnable;
                 QualitySettings.softParticles = i == 2;
-                QualitySettings.realtimeReflectionProbes = i >= 1;
+                QualitySettings.realtimeReflectionProbes = true; // phase 4: Low lake probe (rendered once, on demand)
                 QualitySettings.billboardsFaceCameraPosition = i >= 1;
                 QualitySettings.skinWeights = i == 0 ? SkinWeights.TwoBones : SkinWeights.FourBones;
                 QualitySettings.globalTextureMipmapLimit = 0;

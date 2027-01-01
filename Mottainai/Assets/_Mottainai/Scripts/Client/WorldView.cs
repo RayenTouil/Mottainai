@@ -138,6 +138,7 @@ namespace Mottainai.Client
 
             banks = BankTiles.Create(transform); // baked valley tiles; null -> WaterView keeps the v3 bank boxes
             water = WaterView.Create(transform, content);
+            water.AttachCamera(cam);
             scenery = Scenery.Create(transform);
             raftView = RaftView.Create(transform, content);
             fx = new GameObject("Fx").AddComponent<FxSystem>();
@@ -207,6 +208,7 @@ namespace Mottainai.Client
                 srvRunning = f.phase == MatchPhase.Running;
                 havePred = true;
             }
+            if (f.hasRaft) WaterSim.SetScore(f.score); // restoration: the lake clears as the team collects
             if (f.hasRaft)
             {
                 raft[raftHead] = new RaftSample { tick = f.tick, x = f.raft.x, z = f.raft.z, heading = f.raft.heading, shield = f.raft.shieldLeft };
@@ -316,6 +318,18 @@ namespace Mottainai.Client
 
         public void Hide(ushort id) { if (id < MaxIds && slots[id].active) Despawn(id); }
 
+        public WaterView Water => water;
+
+        /// QA helper (shot rig): show/hide every live entity of a kind without touching the simulation.
+        public void SetKindVisible(EntityKind kind, bool on)
+        {
+            for (int k = 0; k < active.Count; k++)
+            {
+                var s = slots[active[k]];
+                if (EntityCode.Kind(s.code) == kind && s.go.activeSelf != on) s.go.SetActive(on);
+            }
+        }
+
         // ---------------- render ----------------
         void LateUpdate()
         {
@@ -357,7 +371,7 @@ namespace Mottainai.Client
             UpdateCamera();
             UpdateWaterFx();
             if (banks != null) banks.Follow(RaftPos, Seed);
-            water.Follow(RaftPos);
+            water.Follow(RaftPos, Seed);
             scenery.Follow(RaftPos);
         }
 
@@ -481,6 +495,8 @@ namespace Mottainai.Client
             fxTimer = 1f / 30f;
             fxMap ??= new WaterFxMap();
             fxMap.Begin(RaftPos.z);
+            var ff = water.Flow;
+            ff?.BeginObstacles();
             for (int k = 0; k < active.Count; k++)
             {
                 var s = slots[active[k]];
@@ -491,6 +507,7 @@ namespace Mottainai.Client
                 if (kind == EntityKind.Obstacle)
                 {
                     bool shark = sub == (byte)ObstacleType.Shark;
+                    if (!shark && ff != null) ff.Obstacle(active[k], p.x, p.z, ObstacleCatalog.Radius[sub] + ObstacleCatalog.HalfLen[sub] * 0.5f);
                                         float r = ObstacleCatalog.Radius[sub] + ObstacleCatalog.HalfLen[sub] * 0.7f;
                     fxMap.Ring(p.x, p.z, shark && s.flags != 2 ? 0.35f : r, shark ? (s.flags == 2 ? 0.85f : 0.45f) : 1f);
                 }
@@ -511,7 +528,10 @@ namespace Mottainai.Client
                 prev = trail[idx]; prevAge = age; prevS = trailS[idx]; havePrev = true;
             }
             if (havePrev) fxMap.Wake(prev, stern, WakeWidth(prevAge), WakeWidth(0f), (1f - prevAge) * prevS, strength);
+            // Low tier mirror lake: fake reflection of the raft, stretched toward the camera (the shader fades it in on the lake)
+            if (GraphicsTier.Current == GfxTier.Low && WaterSim.LakeF(RaftPos.z) > 0f) fxMap.Smear(RaftPos.x, RaftPos.z - 1.1f, 1.25f, 1.9f, 1f);
             fxMap.End();
+            if (ff != null) { ff.EndObstacles(); ff.Flush(); }
         }
 
         static float WakeWidth(float age) => 0.3f + age * 0.3f;
@@ -648,7 +668,7 @@ namespace Mottainai.Client
             if (sky != null) sky.position = camT.position;
             UpdateWaterFx();
             if (banks != null) banks.Follow(RaftPos, Seed);
-            water.Follow(RaftPos);
+            water.Follow(RaftPos, Seed);
             scenery.Follow(RaftPos);
             UpdateWakeSpray(Time.deltaTime);
         }

@@ -16,7 +16,7 @@ namespace Mottainai.Client
         public static bool Done, Failed;
         public static string Dir = "", Prefix = "after", Tier = "", Only = "";
         public static int Seed = 4242, Width = 1920, Height = 1080;
-        public static float GifSeconds, BenchSeconds;
+        public static float GifSeconds, BenchSeconds, BenchAt = 20f;
         public static bool ShotsOff;
 
         public static bool TryStart()
@@ -41,6 +41,7 @@ namespace Mottainai.Client
                 if (a[i] == "-gfxseed") int.TryParse(a[i + 1], out Seed);
                 if (a[i] == "-gfxgif") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out GifSeconds);
                 if (a[i] == "-gfxbench") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out BenchSeconds);
+                if (a[i] == "-gfxbenchat") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out BenchAt);
                 if (a[i] == "-gfxnoshots") ShotsOff = a[i + 1] == "1";
             }
             if (Application.isEditor && File.Exists(RequestFile))
@@ -160,7 +161,7 @@ namespace Mottainai.Client
         {
             get
             {
-                if (benching) return 20f;
+                if (benching) return GraphicsShots.BenchAt; // 20 s river gameplay by default; -gfxbenchat 112 = mirror lake
                 var sh = Shots[Mathf.Min(shot, Shots.Length - 1)];
                 return gifFrames > 0 && sh.name == "05_lake" ? sh.time - GraphicsShots.GifSeconds : sh.time; // GIF ends on the still
             }
@@ -237,6 +238,7 @@ namespace Mottainai.Client
             Capture(cam, path, GraphicsShots.Width, GraphicsShots.Height);
             written.Add(path);
             Debug.Log($"[GFXSHOTS] {path} raft={world.RaftPos} t={sim.Time:F1}s");
+            LogWater(s.name, cam);
             shot++;
             warm = 0;
             SkipFiltered();
@@ -272,6 +274,7 @@ namespace Mottainai.Client
                 // batchmode draws nothing by itself: render the gameplay camera at 1080p and wait for the GPU
                 if (benchRt == null) benchRt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
                 if (syncTex == null) syncTex = new Texture2D(1, 1, TextureFormat.RGB24, false);
+                PlanarReflection.Instance?.Render(cam, benchRt.width, benchRt.height);
                 var req = new RenderPipeline.StandardRequest { destination = benchRt };
                 if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req);
                 var prev = RenderTexture.active; RenderTexture.active = benchRt;
@@ -305,6 +308,52 @@ namespace Mottainai.Client
             LogMaterialCoverage();
             benching = false;
             NextTier();
+        }
+
+        /// Phase 4 water state per shot; on the lake shot, proves the raft and the garbage are in the planar reflection
+        /// (reflection rendered with and without them must differ).
+        void LogWater(string shotName, Camera cam)
+        {
+            var pr = PlanarReflection.Instance;
+            var ff = FlowField.Instance;
+            var probe = world.Water != null ? world.Water.Probe : null;
+            Debug.Log($"[GFXWATER] tier {GraphicsTier.Current} shot {shotName} lakeF {WaterSim.LakeF(world.RaftPos.z):F2} clarity {WaterSim.Clarity:F2} (target {WaterSim.ClarityTarget:F2}) planar {(pr != null && pr.Rendering && pr.Texture != null ? pr.Texture.width + "x" + pr.Texture.height : "off")} lakeProbe {(probe != null && probe.Ready ? "ready" : "off")} flow {(ff != null ? (ff.Baked ? "baked" : "analytic") + " rows " + ff.RowsComposed : "none")} raftY {world.raftView.transform.position.y:F3} waveY {WaterSim.Height(world.RaftPos.x, world.RaftPos.z):F3}");
+            if (shotName != "05_lake" || pr == null || PlanarReflection.Scale(GraphicsTier.Current) <= 0f) return;
+            float raftD = ReflectionDiff(cam, on => world.raftView.gameObject.SetActive(on));
+            float wasteD = ReflectionDiff(cam, on => world.SetKindVisible(EntityKind.Waste, on));
+            bool ok = raftD > 0.002f && wasteD > 0.0002f;
+            Debug.Log($"[GFXWATER] tier {GraphicsTier.Current} reflection content: raft diff {raftD:F4}, garbage diff {wasteD:F4} -> {(ok ? "PASS" : "FAIL")}");
+        }
+
+        float ReflectionDiff(Camera cam, System.Action<bool> toggle)
+        {
+            const int W = 480, H = 270;
+            var a = ReadReflection(cam, W, H);
+            toggle(false);
+            var b = ReadReflection(cam, W, H);
+            toggle(true);
+            PlanarReflection.Instance.Render(cam, GraphicsShots.Width, GraphicsShots.Height);
+            double sum = 0;
+            for (int i = 0; i < a.Length; i++) sum += Mathf.Abs(a[i].r - b[i].r) + Mathf.Abs(a[i].g - b[i].g) + Mathf.Abs(a[i].b - b[i].b);
+            return (float)(sum / (a.Length * 3.0 * 255.0));
+        }
+
+        static Color32[] ReadReflection(Camera cam, int w, int h)
+        {
+            var pr = PlanarReflection.Instance;
+            pr.Render(cam, w * 2, h * 2);
+            var tmp = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(pr.Texture, tmp);
+            var prev = RenderTexture.active;
+            RenderTexture.active = tmp;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            tex.Apply(false);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(tmp);
+            var px = tex.GetPixels32();
+            Destroy(tex);
+            return px;
         }
 
         /// Renderers inside the gameplay camera frustum, grouped by the first two names under World: where the draw calls go.
@@ -365,6 +414,7 @@ namespace Mottainai.Client
         public static void Capture(Camera cam, string path, int w, int h)
         {
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            PlanarReflection.Instance?.Render(cam, w, h); // mirror lake for exactly this camera pose / size
             var req = new RenderPipeline.StandardRequest { destination = rt };
             if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req);
             else { var old = cam.targetTexture; cam.targetTexture = rt; cam.Render(); cam.targetTexture = old; }

@@ -62,6 +62,7 @@ namespace Mottainai.EditorTools
                 set.tiles[t] = tile;
             }
             foreach (var kv in old) if (!used.Contains(kv.Key)) Object.DestroyImmediate(kv.Value, true);
+            RiverFlowBaker.BakeInto(set); // phase 4 flow maps travel with the tiles
             EditorUtility.SetDirty(set);
             AssetDatabase.SaveAssets();
             AssetDatabase.ImportAsset(AssetPath);

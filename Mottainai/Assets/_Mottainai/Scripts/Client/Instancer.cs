@@ -20,6 +20,7 @@ namespace Mottainai.Client
         public ShadowCastingMode Shadows = ShadowCastingMode.Off;
         public bool ReceiveShadows;
         public int Layer;
+        public bool NoReflection;               // skipped by the mirror-lake planar reflection camera (small or grazing detail)
 
         Matrix4x4[] mats = new Matrix4x4[64];
         Vector4[] sph = new Vector4[64];          // position + culling radius
@@ -188,8 +189,9 @@ namespace Mottainai.Client
             var camPos = cam.transform.position;
             InstancedProxies.Refresh();
             int calls = 0;
-            for (int i = 0; i < batches.Count; i++) calls += batches[i].Draw(cam, planes, planeArr, camPos, lodScale);
-            if (cam.cameraType == CameraType.Game) LastCalls = calls;
+            bool refl = cam == PlanarReflection.Cam;
+            for (int i = 0; i < batches.Count; i++) if (!(refl && batches[i].NoReflection)) calls += batches[i].Draw(cam, planes, planeArr, camPos, lodScale);
+            if (cam.cameraType == CameraType.Game && !refl) LastCalls = calls;
         }
     }
 

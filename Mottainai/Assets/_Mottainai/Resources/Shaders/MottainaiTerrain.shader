@@ -19,6 +19,8 @@ Shader "Mottainai/Terrain"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/_Mottainai/Shaders/Include/MottainaiWater.hlsl"
+        #define MN_DEFORM_WS(p, c) MN_WidenWS(p) // phase 4: banks open into the mirror lake (all passes)
         CBUFFER_START(UnityPerMaterial)
             float4 _GrassA, _GrassB, _Forest, _Sand, _Earth, _EarthDark, _Rock;
         CBUFFER_END
@@ -57,7 +59,7 @@ Shader "Mottainai/Terrain"
             Varyings vert (Attributes i)
             {
                 Varyings o;
-                float3 wp = TransformObjectToWorld(i.positionOS.xyz);
+                float3 wp = MN_WidenWS(TransformObjectToWorld(i.positionOS.xyz));
                 o.positionCS = TransformWorldToHClip(wp);
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.positionWS = wp;
