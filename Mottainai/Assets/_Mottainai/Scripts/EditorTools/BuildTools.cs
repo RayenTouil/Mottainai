@@ -137,7 +137,9 @@ namespace Mottainai.EditorTools
         {
             PlayerSettings.companyName = "Supcom";
             PlayerSettings.productName = "Mottainai";
-            PlayerSettings.bundleVersion = "0.4.0";
+            // version lives in ProjectSettings (graphics v3: 3.0.0-p4 / code 2); -bundleversion / -versioncode override it
+            PlayerSettings.bundleVersion = Arg("-bundleversion", PlayerSettings.bundleVersion);
+            if (int.TryParse(Arg("-versioncode", ""), out var code)) PlayerSettings.Android.bundleVersionCode = code;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, PackageId);
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, PackageId);
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, PackageId);

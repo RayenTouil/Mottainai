@@ -154,3 +154,4 @@
 - gfx v3/4: High refracts a 2× downsampled opaque texture, Ultra a full-res one; Low has no scene textures (alpha blend + virtual bed + baked depth).
 - gfx v3/4: Low mirror = one 64 px realtime probe rendered once when the lake comes into view (time-sliced faces), box projected; no per-frame cost.
 - gfx v3/4: texture import rules kept at version 1 (water textures use a new rule) so the PBR arrays are not re-imported.
+- gfx v3: phone test APK after phase 4 = version 3.0.0-p4, versionCode 2 (main 0.4.0 / 1) so it installs over main; BuildTools keeps the ProjectSettings version (no more hard-coded 0.4.0). Phase 9 release = 3.0.0 / versionCode 3.
