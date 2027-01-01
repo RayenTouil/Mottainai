@@ -22,6 +22,7 @@ namespace Mottainai.App
             Screen.autorotateToPortraitUpsideDown = false;
             Screen.autorotateToLandscapeLeft = true;
             Screen.autorotateToLandscapeRight = true;
+            if (GraphicsShots.TryStart()) return; // offline before/after shot rig (no UI, no network)
             ClientApp.Create();
         }
 
