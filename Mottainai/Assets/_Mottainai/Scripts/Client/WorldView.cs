@@ -161,6 +161,7 @@ namespace Mottainai.Client
             LatestTick = 0;
             srvTick = 0; lastPredTick = 0; havePred = false; srvRunning = false; localStrokes.Clear(); predErr = Vector3.zero; predErrH = 0f;
             NetPaused = false; resyncPending = false;
+            System.Array.Clear(trailT, 0, TrailLen); // no stale wake after a jump (rematch, shot rig)
         }
 
         // ---------------- snapshot intake ----------------
