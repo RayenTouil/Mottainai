@@ -11,6 +11,8 @@ float4 _MN_SunDirW;  // xyz towards the sun (world), w cos(sun radius)
 float4 _MN_SunColW;  // rgb sun colour * intensity, w intensity
 float4 _MN_Fog;      // x density (1/m), y height falloff (1/m), z base height, w start distance
 float4 _MN_FogB;     // x Mie strength, y Mie g, z far-clip guard start, w end
+float4 _MN_HazeS;    // rgb horizon haze toward the sun
+float4 _MN_HazeA;    // rgb horizon haze away from the sun (Rayleigh blue), w tint weight over the raw sky
 
 // equirect lookup, same mapping as SkyBaker: u = atan2(x, z) / 2pi + 0.5, v = 0.5 + asin(y) / pi, yaw-rotated
 float2 MN_SkyUV(float3 d)
@@ -33,6 +35,8 @@ float3 MN_Inscatter(float3 v)
 {
     float3 hd = normalize(float3(v.x, max(v.y, 0.02), v.z));
     float3 sky = MN_SkyLod(hd, _MN_SkyRot.z);
+    float ws = saturate(dot(v, _MN_SunDirW.xyz) * 0.5 + 0.5);
+    sky = lerp(sky, lerp(_MN_HazeA.rgb, _MN_HazeS.rgb, ws * ws * ws), _MN_HazeA.w); // warm toward the sun, blue away
     return sky + _MN_SunColW.rgb * (_MN_FogB.x * MN_HG(dot(v, _MN_SunDirW.xyz), _MN_FogB.y));
 }
 

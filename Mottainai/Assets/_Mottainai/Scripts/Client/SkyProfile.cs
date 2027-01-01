@@ -10,6 +10,7 @@ namespace Mottainai.Client
         public string hdri, license;
         public float yawDeg, skyScale, sunIntensity, sunElevationDeg, sunAzimuthDeg, sunRadiusDeg;
         public float[] sunDir = new float[3], sunColor = new float[3], horizon = new float[3], groundBounce = new float[3], sh = new float[27];
+        public float[] hazeSun = new float[3], hazeAway = new float[3];
     }
 
     public static class SkyProfile
@@ -20,12 +21,13 @@ namespace Mottainai.Client
         public static bool Loaded => Data != null && SkyTex != null;
 
         // atmosphere (tuned for camera far 150 m: haze hides the far clip and blends hills into the sky behind them)
-        public const float FogDensity = 0.0135f, FogFalloff = 1f / 28f, FogBase = 0f, FogStart = 12f, FogClipStart = 112f, FogClipEnd = 148f;
-        public const float MieG = 0.72f, MieStrength = 0.055f, HazeMip = 5f, HorizonHaze = 0.55f;
+        public const float FogDensity = 0.0085f, FogFalloff = 1f / 28f, FogBase = 0f, FogStart = 12f, FogClipStart = 112f, FogClipEnd = 148f;
+        public const float MieG = 0.72f, MieStrength = 0.055f, HazeMip = 5f, HorizonHaze = 0.55f, HazeTint = 0.6f;
 
         static readonly int SkyTexId = Shader.PropertyToID("_MN_SkyTex"), SkyRotId = Shader.PropertyToID("_MN_SkyRot"),
             SunDirId = Shader.PropertyToID("_MN_SunDirW"), SunColId = Shader.PropertyToID("_MN_SunColW"),
-            FogId = Shader.PropertyToID("_MN_Fog"), FogBId = Shader.PropertyToID("_MN_FogB"), HorizonId = Shader.PropertyToID("_MN_Horizon");
+            FogId = Shader.PropertyToID("_MN_Fog"), FogBId = Shader.PropertyToID("_MN_FogB"), HorizonId = Shader.PropertyToID("_MN_Horizon"),
+            HazeSId = Shader.PropertyToID("_MN_HazeS"), HazeAId = Shader.PropertyToID("_MN_HazeA");
 
         public static bool Load()
         {
@@ -79,6 +81,11 @@ namespace Mottainai.Client
             Shader.SetGlobalVector(FogId, new Vector4(FogDensity, FogFalloff, FogBase, FogStart));
             Shader.SetGlobalVector(FogBId, new Vector4(MieStrength, MieG, FogClipStart, FogClipEnd));
             Shader.SetGlobalVector(HorizonId, new Vector4(hz.r, hz.g, hz.b, 1f));
+            bool hasHaze = Data.hazeSun != null && Data.hazeSun.Length == 3 && Data.hazeAway != null && Data.hazeAway.Length == 3;
+            var hs = hasHaze ? new Vector4(Data.hazeSun[0], Data.hazeSun[1], Data.hazeSun[2], 0f) : new Vector4(hz.r, hz.g, hz.b, 0f);
+            var ha = hasHaze ? new Vector4(Data.hazeAway[0], Data.hazeAway[1], Data.hazeAway[2], HazeTint) : new Vector4(hz.r, hz.g, hz.b, 0f);
+            Shader.SetGlobalVector(HazeSId, hs);
+            Shader.SetGlobalVector(HazeAId, ha);
         }
     }
 }

@@ -19,9 +19,10 @@ namespace Mottainai.EditorTools
         public const string CubePath = "Assets/_Mottainai/Resources/Generated/SkyReflection.asset";
         public const string ProfilePath = "Assets/_Mottainai/Resources/Generated/sky_profile.json";
         public const float SunAzimuthDeg = 55f;      // world azimuth from +z (downriver) toward +x (right bank): side-front evening light
-        const float AmbientTarget = 0.5f;            // SH luminance for an up-facing surface (exposure anchor)
+        const float AmbientTarget = 0.38f;           // SH luminance for an up-facing surface (exposure anchor; low enough that golden-hour shadows read)
         const float SkyClamp = 6f, ReflClamp = 4f;   // HDR ceiling: the sun itself is the directional light + analytic disc
-        const float SunIntensityMin = 2.0f, SunIntensityMax = 2.6f; // the HDRI sun is haze-dimmed (raw ~0.4): keep readable golden-hour shadows
+        const float SunIntensityMin = 2.6f, SunIntensityMax = 3.0f; // the HDRI sun is haze-dimmed (raw ~0.3): keep readable golden-hour shadows
+        static readonly Color RayleighShift = new Color(0.78f, 0.95f, 1.30f); // anti-sun haze pushed toward blue (luminance kept)
         const float BounceWeak = 0.55f;
         static readonly Color GroundAlbedo = new Color(0.20f, 0.24f, 0.09f); // linear mean of the grass / earth bank layers
         const int CubeSize = 128;
@@ -121,6 +122,21 @@ namespace Mottainai.EditorTools
                 }
             }
             hz /= Mathf.Max(1, hn);
+            // haze tints: horizon band (0..8 deg) weighted toward / away from the sun; away side Rayleigh-blue at equal luminance
+            Color hS = Color.black, hA = Color.black; float wS = 0f, wA = 0f;
+            for (int y = 0; y < H / 2; y++)
+            {
+                float el = (0.5f - (y + 0.5f) / H) * 180f;
+                if (el < 0f || el > 8f) continue;
+                for (int x = 0; x < W; x += 2)
+                {
+                    float mu = Vector3.Dot(TexDir((x + 0.5f) / W, (y + 0.5f) / H), sunT), ws = Mathf.Pow(Mathf.Max(0f, mu), 4f), wa = Mathf.Max(0f, -mu);
+                    var c = ClampLum(sky[y * W + x] * k, SkyClamp);
+                    hS += c * ws; wS += ws; hA += c * wa; wA += wa;
+                }
+            }
+            hS /= Mathf.Max(1e-4f, wS); hA /= Mathf.Max(1e-4f, wA);
+            var hAb = hA * RayleighShift; hAb *= Lum(hA) / Mathf.Max(1e-4f, Lum(hAb));
             tex.SetPixels(outPx); tex.Apply(false);
             Directory.CreateDirectory(Path.GetDirectoryName(SkyPath));
             File.WriteAllBytes(SkyPath, tex.EncodeToEXR(Texture2D.EXRFlags.CompressZIP));
@@ -139,6 +155,7 @@ namespace Mottainai.EditorTools
                 yawDeg = yawDeg, skyScale = k, sunIntensity = sunI, sunElevationDeg = elev, sunAzimuthDeg = SunAzimuthDeg, sunRadiusDeg = 0.55f,
                 sunDir = new[] { sunW.x, sunW.y, sunW.z }, sunColor = new[] { sunColor.r, sunColor.g, sunColor.b },
                 horizon = new[] { hz.r, hz.g, hz.b }, groundBounce = new[] { gnd.r, gnd.g, gnd.b },
+                hazeSun = new[] { hS.r, hS.g, hS.b }, hazeAway = new[] { hAb.r, hAb.g, hAb.b },
             };
             for (int c = 0; c < 3; c++) for (int i = 0; i < 9; i++) data.sh[c * 9 + i] = amb[c, i];
             File.WriteAllText(ProfilePath, JsonUtility.ToJson(data, true));
@@ -146,7 +163,7 @@ namespace Mottainai.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log($"[SKY] {HdriId} {W}x{H}: sun elev {elev:F1} deg, tex azimuth {Mathf.Atan2(sunT.x, sunT.z) * Mathf.Rad2Deg:F1} -> world {SunAzimuthDeg} (yaw {yawDeg:F1}), colour ({sunColor.r:F2},{sunColor.g:F2},{sunColor.b:F2}), " +
                       $"exposure k {k:F3}, sun intensity {sunI:F2} (raw {sunRaw:F2}), ambient up {Lum(Eval(amb, Vector3.up)):F2} down {Lum(Eval(amb, Vector3.down)):F2}, bounce ({gnd.r:F3},{gnd.g:F3},{gnd.b:F3}), " +
-                      $"horizon ({hz.r:F2},{hz.g:F2},{hz.b:F2}), {(DateTime.Now - t0).TotalSeconds:F1} s");
+                      $"horizon ({hz.r:F2},{hz.g:F2},{hz.b:F2}), haze sun ({hS.r:F2},{hS.g:F2},{hS.b:F2}) away ({hAb.r:F2},{hAb.g:F2},{hAb.b:F2}), {(DateTime.Now - t0).TotalSeconds:F1} s");
             Exit(0);
         }
 

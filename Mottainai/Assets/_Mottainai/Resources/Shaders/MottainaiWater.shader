@@ -193,6 +193,7 @@ Shader "Mottainai/Water"
                 float3 inscatter = lerp(lerp(_Shallow.rgb, _Deep.rgb, saturate(depthV / 2.2)), _Murky.rgb, murk * (0.45 * lakeF + 0.12)) * tint;
                 float3 body = bg * T + inscatter * (1.0 - T);
             #endif
+                body *= lerp(0.62, 1.0, light.shadowAttenuation); // tree / bank shadows read on the water (low sun: direct light alone is weak)
 
                 // --- subsurface: light through crests and shallow edges
                 float sssView = pow(saturate(dot(vdir, normalize(L + n * 0.4))), 4.0);
@@ -215,7 +216,7 @@ Shader "Mottainai/Water"
                     env = lerp(env, SAMPLE_TEXTURE2D_LOD(_MN_PlanarTex, sampler_MN_PlanarTex, puv, 0).rgb, lakeF);
                 }
             #endif
-                float refl = lerp(F, max(F, 0.1 + 0.6 * lerp(0.35, 1.0, clarity)), lakeF);
+                float refl = lerp(F, max(F, 0.1 + 0.6 * lerp(0.35, 1.0, clarity)), lakeF) * lerp(0.7, 1.0, light.shadowAttenuation); // shadowed water: less specular
                 float3 col = lerp(body, env, refl);
 
                 // --- sun glints (GGX on the detail normal)
