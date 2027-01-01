@@ -60,14 +60,19 @@ namespace Mottainai.Client
 
         static int Key(Color c) => ((int)(c.r * 255) << 24) ^ ((int)(c.g * 255) << 16) ^ ((int)(c.b * 255) << 8) ^ (int)(c.a * 255);
 
-        public static Material Lit(Color c, float emission = 0f)
+        public static Material Lit(Color c, float emission = 0f) => Lit(c, Surf.Plastic, emission);
+
+        /// gfx v3: PBR surface preset (MaterialLibrary.Surf) on the Mottainai/Toon shader.
+        public static Material Lit(Color c, Surf surf, float emission = 0f)
         {
-            int k = Key(c) ^ (int)(emission * 1000) * 7919;
+            int k = Key(c) ^ (int)(emission * 1000) * 7919 ^ ((int)surf + 1) * 104729;
             if (litCache.TryGetValue(k, out var m)) return m;
+            MaterialLibrary.Ensure();
             toon ??= Shader.Find("Mottainai/Toon") ?? Shader.Find("Universal Render Pipeline/Simple Lit");
-            m = new Material(toon) { enableInstancing = true, name = "Toon_" + k };
+            m = new Material(toon) { enableInstancing = true, name = $"Toon_{surf}_{k}" };
             m.SetColor("_BaseColor", c);
             if (m.HasProperty("_Emission")) m.SetFloat("_Emission", emission);
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", (float)surf);
             litCache[k] = m;
             return m;
         }
@@ -102,7 +107,7 @@ namespace Mottainai.Client
         }
 
         static readonly Dictionary<string, GameObject> prefabCache = new Dictionary<string, GameObject>();
-        static readonly Dictionary<Material, Material> toonOf = new Dictionary<Material, Material>();
+        static readonly Dictionary<(Material, Surf), Material> toonOf = new Dictionary<(Material, Surf), Material>();
         static readonly Dictionary<string, AnimationClip> clipCache = new Dictionary<string, AnimationClip>();
 
         static GameObject LoadPrefab(string path)
@@ -112,25 +117,27 @@ namespace Mottainai.Client
         }
 
         /// Toon copy of an imported material (URP Lit, Standard or glTFast), keeping its color and texture.
-        static Material ToonFrom(Material src)
+        static Material ToonFrom(Material src, Surf surf)
         {
-            if (src == null) return Lit(Color.white);
-            if (toonOf.TryGetValue(src, out var m)) return m;
+            if (src == null) return Lit(Color.white, surf);
+            if (toonOf.TryGetValue((src, surf), out var m)) return m;
             Color c = src.HasProperty("_BaseColor") ? src.GetColor("_BaseColor")
                 : src.HasProperty("baseColorFactor") ? src.GetColor("baseColorFactor")
                 : src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
             Texture tex = null;
             foreach (var p in new[] { "_BaseMap", "baseColorTexture", "_MainTex" })
                 if (tex == null && src.HasProperty(p)) tex = src.GetTexture(p);
-            if (tex == null) m = Lit(c);
+            if (tex == null) m = Lit(c, surf);
             else
             {
+                MaterialLibrary.Ensure();
                 toon ??= Shader.Find("Mottainai/Toon") ?? Shader.Find("Universal Render Pipeline/Simple Lit");
                 m = new Material(toon) { enableInstancing = true, name = "Toon_" + src.name };
                 m.SetColor("_BaseColor", c);
                 m.SetTexture("_BaseMap", tex);
+                if (m.HasProperty("_Surface")) m.SetFloat("_Surface", (float)surf);
             }
-            toonOf[src] = m;
+            toonOf[(src, surf)] = m;
             return m;
         }
 
@@ -146,7 +153,7 @@ namespace Mottainai.Client
         }
 
         /// CC0 model from Resources/Models/<path>: toon materials, no colliders/shadows, fitted so its largest side = targetSize.
-        static GameObject TryModel(string path, Transform parent, float targetSize, bool center = false, bool animate = false)
+        static GameObject TryModel(string path, Transform parent, float targetSize, bool center = false, bool animate = false, Surf surf = Surf.Plastic)
         {
             var prefab = LoadPrefab(path);
             if (prefab == null) return null;
@@ -156,7 +163,7 @@ namespace Mottainai.Client
             foreach (var r in rs)
             {
                 var mats = r.sharedMaterials;
-                for (int i = 0; i < mats.Length; i++) mats[i] = ToonFrom(mats[i]);
+                for (int i = 0; i < mats.Length; i++) mats[i] = ToonFrom(mats[i], surf);
                 r.sharedMaterials = mats;
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
@@ -185,12 +192,12 @@ namespace Mottainai.Client
         }
 
         /// Model centered in a new child pivot (fitted while unrotated, then placed), or null if the model is missing.
-        public static Transform Model(string path, Transform parent, float size, Vector3 pos, Vector3 euler, string name = "model", bool animate = false, bool longAxisZ = false)
+        public static Transform Model(string path, Transform parent, float size, Vector3 pos, Vector3 euler, string name = "model", bool animate = false, bool longAxisZ = false, Surf surf = Surf.Plastic)
         {
             if (LoadPrefab(path) == null) return null;
             var pivot = new GameObject(name).transform;
             pivot.SetParent(parent, false);
-            var go = TryModel(path, pivot, size, true, animate);
+            var go = TryModel(path, pivot, size, true, animate, surf);
             var rot = Quaternion.Euler(euler);
             if (longAxisZ)
             {
@@ -213,19 +220,24 @@ namespace Mottainai.Client
             null,                                                 // Toxic: v3 red barrel (procedural)
         };
 
+        // CC0 can models are printed (dark paint + label): painted metal, bare metal only where scratched
+        static Surf WasteSurf(WasteType t) => t == WasteType.Plastic ? Surf.ClearPlastic : t == WasteType.Glass ? Surf.Glass : t == WasteType.Metal ? Surf.Paint
+            : t == WasteType.Paper ? Surf.Cloth : t == WasteType.Organic ? Surf.Skin : t == WasteType.Toxic ? Surf.Paint : Surf.Glass;
+
         static GameObject TryWasteModel(WasteType t, Transform root, float size)
         {
+            var surf = WasteSurf(t);
             var opts = WasteModels[(int)t];
             if (opts != null)
             {
                 int start = Random.Range(0, opts.Length);
                 for (int i = 0; i < opts.Length; i++)
                 {
-                    var go = TryModel(opts[(start + i) % opts.Length], root, size);
+                    var go = TryModel(opts[(start + i) % opts.Length], root, size, false, false, surf);
                     if (go != null) return go;
                 }
             }
-            return TryModel("waste_" + t.ToString().ToLowerInvariant(), root, size);
+            return TryModel("waste_" + t.ToString().ToLowerInvariant(), root, size, false, false, surf);
         }
 
         /// Root object for an entity code; child 0 = body, optional child "fin" for sharks.
@@ -285,40 +297,40 @@ namespace Mottainai.Client
                 switch (t)
                 {
                     case WasteType.Plastic:
-                        Part(body, Capsule, Lit(ArtV3.Hex("#BFE3FF"), 0.6f), new Vector3(0, 0.1f, 0), new Vector3(0.28f, 0.32f, 0.28f), new Vector3(0, 0, 90));
-                        Part(body, Cylinder, Lit(Color.white), new Vector3(0.38f, 0.1f, 0), new Vector3(0.12f, 0.05f, 0.12f), new Vector3(0, 0, 90));
+                        Part(body, Capsule, Lit(ArtV3.Hex("#BFE3FF"), Surf.ClearPlastic, 0.6f), new Vector3(0, 0.1f, 0), new Vector3(0.28f, 0.32f, 0.28f), new Vector3(0, 0, 90));
+                        Part(body, Cylinder, Lit(Color.white, Surf.Plastic), new Vector3(0.38f, 0.1f, 0), new Vector3(0.12f, 0.05f, 0.12f), new Vector3(0, 0, 90));
                         break;
                     case WasteType.Paper: // milk carton: white + blue panel
-                        Part(body, Cube, Lit(Color.white), new Vector3(0, 0.16f, 0), new Vector3(0.3f, 0.36f, 0.3f));
-                        Part(body, Cube, Lit(c), new Vector3(0, 0.14f, 0.152f), new Vector3(0.26f, 0.2f, 0.01f));
-                        Part(body, Cube, Lit(c), new Vector3(0, 0.14f, -0.152f), new Vector3(0.26f, 0.2f, 0.01f));
-                        Part(body, Triangle, Lit(Color.white), new Vector3(0, 0.4f, 0), new Vector3(0.3f, 0.14f, 0.3f));
+                        Part(body, Cube, Lit(Color.white, Surf.Cloth), new Vector3(0, 0.16f, 0), new Vector3(0.3f, 0.36f, 0.3f));
+                        Part(body, Cube, Lit(c, Surf.Cloth), new Vector3(0, 0.14f, 0.152f), new Vector3(0.26f, 0.2f, 0.01f));
+                        Part(body, Cube, Lit(c, Surf.Cloth), new Vector3(0, 0.14f, -0.152f), new Vector3(0.26f, 0.2f, 0.01f));
+                        Part(body, Triangle, Lit(Color.white, Surf.Cloth), new Vector3(0, 0.4f, 0), new Vector3(0.3f, 0.14f, 0.3f));
                         fl.tilt = 5f;
                         break;
                     case WasteType.Glass:
-                        Part(body, Cylinder, Lit(ArtV3.Hex("#3FBF5F"), 0.6f), new Vector3(0, 0.1f, 0), new Vector3(0.22f, 0.22f, 0.22f), new Vector3(0, 0, 90));
-                        Part(body, Cylinder, Lit(ArtV3.Hex("#3FBF5F"), 0.6f), new Vector3(0.3f, 0.1f, 0), new Vector3(0.09f, 0.1f, 0.09f), new Vector3(0, 0, 90));
+                        Part(body, Cylinder, Lit(ArtV3.Hex("#3FBF5F"), Surf.Glass, 0.6f), new Vector3(0, 0.1f, 0), new Vector3(0.22f, 0.22f, 0.22f), new Vector3(0, 0, 90));
+                        Part(body, Cylinder, Lit(ArtV3.Hex("#3FBF5F"), Surf.Glass, 0.6f), new Vector3(0.3f, 0.1f, 0), new Vector3(0.09f, 0.1f, 0.09f), new Vector3(0, 0, 90));
                         break;
                     case WasteType.Organic: // apple core
-                        Part(body, Sphere, Lit(ArtV3.Hex("#E8C9A0")), new Vector3(0, 0.13f, 0), new Vector3(0.2f, 0.26f, 0.2f));
-                        Part(body, Sphere, Lit(new Color(0.85f, 0.75f, 0.25f)), new Vector3(0, 0.27f, 0), new Vector3(0.26f, 0.1f, 0.26f));
-                        Part(body, Sphere, Lit(new Color(0.85f, 0.75f, 0.25f)), new Vector3(0, 0.01f, 0), new Vector3(0.26f, 0.1f, 0.26f));
-                        Part(body, Cylinder, Lit(c), new Vector3(0, 0.36f, 0), new Vector3(0.03f, 0.06f, 0.03f));
+                        Part(body, Sphere, Lit(ArtV3.Hex("#E8C9A0"), Surf.Skin), new Vector3(0, 0.13f, 0), new Vector3(0.2f, 0.26f, 0.2f));
+                        Part(body, Sphere, Lit(new Color(0.85f, 0.75f, 0.25f), Surf.Skin), new Vector3(0, 0.27f, 0), new Vector3(0.26f, 0.1f, 0.26f));
+                        Part(body, Sphere, Lit(new Color(0.85f, 0.75f, 0.25f), Surf.Skin), new Vector3(0, 0.01f, 0), new Vector3(0.26f, 0.1f, 0.26f));
+                        Part(body, Cylinder, Lit(c, Surf.Bark), new Vector3(0, 0.36f, 0), new Vector3(0.03f, 0.06f, 0.03f));
                         break;
                     case WasteType.Metal: // tin can with darker rims
-                        Part(body, Cylinder, Lit(ArtV3.Hex("#B8C0C8"), 0.9f), new Vector3(0, 0.12f, 0), new Vector3(0.24f, 0.16f, 0.24f));
-                        Part(body, Cylinder, Lit(ArtV3.RockSide, 0.9f), new Vector3(0, 0.28f, 0), new Vector3(0.25f, 0.01f, 0.25f));
-                        Part(body, Cylinder, Lit(ArtV3.RockSide, 0.9f), new Vector3(0, -0.04f, 0), new Vector3(0.25f, 0.01f, 0.25f));
+                        Part(body, Cylinder, Lit(ArtV3.Hex("#B8C0C8"), Surf.Metal, 0.9f), new Vector3(0, 0.12f, 0), new Vector3(0.24f, 0.16f, 0.24f));
+                        Part(body, Cylinder, Lit(ArtV3.RockSide, Surf.Metal, 0.9f), new Vector3(0, 0.28f, 0), new Vector3(0.25f, 0.01f, 0.25f));
+                        Part(body, Cylinder, Lit(ArtV3.RockSide, Surf.Metal, 0.9f), new Vector3(0, -0.04f, 0), new Vector3(0.25f, 0.01f, 0.25f));
                         break;
                     case WasteType.Valuable: // faceted gem
-                        Part(body, ArtV3.Gem(), Lit(c, 1.1f), new Vector3(0, 0.25f, 0), Vector3.one * 0.42f);
-                        Part(body, ArtV3.Gem(), Lit(ArtV3.Hex("#C79BFF"), 1.3f), new Vector3(0.04f, 0.31f, 0.04f), Vector3.one * 0.2f);
+                        Part(body, ArtV3.Gem(), Lit(c, Surf.Glass, 1.1f), new Vector3(0, 0.25f, 0), Vector3.one * 0.42f);
+                        Part(body, ArtV3.Gem(), Lit(ArtV3.Hex("#C79BFF"), Surf.Glass, 1.3f), new Vector3(0.04f, 0.31f, 0.04f), Vector3.one * 0.2f);
                         fl.spin = 60f;
                         break;
                     case WasteType.Toxic: // red barrel, dark lid, black hazard symbol on a white plate
-                        Part(body, Cylinder, Lit(c), new Vector3(0, 0.22f, 0), new Vector3(0.36f, 0.24f, 0.36f));
-                        Part(body, Cylinder, Lit(new Color(0.12f, 0.12f, 0.13f)), new Vector3(0, 0.47f, 0), new Vector3(0.37f, 0.02f, 0.37f));
-                        Part(body, Cylinder, Lit(new Color(0.12f, 0.12f, 0.13f)), new Vector3(0, 0.22f, 0), new Vector3(0.37f, 0.015f, 0.37f));
+                        Part(body, Cylinder, Lit(c, Surf.Paint), new Vector3(0, 0.22f, 0), new Vector3(0.36f, 0.24f, 0.36f));
+                        Part(body, Cylinder, Lit(new Color(0.12f, 0.12f, 0.13f), Surf.Paint), new Vector3(0, 0.47f, 0), new Vector3(0.37f, 0.02f, 0.37f));
+                        Part(body, Cylinder, Lit(new Color(0.12f, 0.12f, 0.13f), Surf.Paint), new Vector3(0, 0.22f, 0), new Vector3(0.37f, 0.015f, 0.37f));
                         // hazard symbol: black trefoil-ish disc on a white plate, on both sides of the barrel (no floating sign: read as a fin)
                         for (int s = -1; s <= 1; s += 2)
                         {
@@ -354,58 +366,59 @@ namespace Mottainai.Client
             float r = ObstacleCatalog.Radius[(int)t], hl = ObstacleCatalog.HalfLen[(int)t];
             if (t == ObstacleType.BigRock || t == ObstacleType.Iceberg || t == ObstacleType.Wreck) // v3 blob shadow, 1.2x footprint
                 Part(root, Quad, ArtV3.BlobMaterial(), new Vector3(0, 0.13f, 0), new Vector3((r + hl) * 2.4f, r * 2.4f, 1f), new Vector3(90f, 90f, 0f), "blobShadow");
-            if (t == ObstacleType.Shark && Model("Obstacles/shark", root, 2.4f, new Vector3(0, -0.05f, 0), Vector3.zero, "body", true, true) != null)
+            if (t == ObstacleType.Shark && Model("Obstacles/shark", root, 2.4f, new Vector3(0, -0.05f, 0), Vector3.zero, "body", true, true, Surf.Skin) != null)
             {
-                var sharkFin = Part(root, Cone, Lit(new Color(0.35f, 0.4f, 0.48f)), new Vector3(0, 0.25f, 0), new Vector3(0.12f, 0.75f, 0.6f), default, "fin");
+                var sharkFin = Part(root, Cone, Lit(new Color(0.35f, 0.4f, 0.48f), Surf.Skin), new Vector3(0, 0.25f, 0), new Vector3(0.12f, 0.75f, 0.6f), default, "fin");
                 sharkFin.transform.SetAsLastSibling();
                 return;
             }
-            var model = TryModel("obstacle_" + t.ToString().ToLowerInvariant(), root, (r + hl) * 2f);
+            var model = TryModel("obstacle_" + t.ToString().ToLowerInvariant(), root, (r + hl) * 2f, false, false,
+                t == ObstacleType.Iceberg ? Surf.Ice : t == ObstacleType.Shark ? Surf.Skin : t == ObstacleType.Log ? Surf.Bark : t == ObstacleType.Wreck ? Surf.Wood : Surf.Rock);
             if (model != null) { if (t == ObstacleType.Shark) model.name = "body"; return; }
             switch (t)
             {
                 case ObstacleType.Rock:
                 {
                     int v = Random.Range(0, 4);
-                    Part(root, ProceduralMeshes.Rock(v), Lit(ArtV3.RockTop), new Vector3(0, 0.05f, 0), new Vector3(2.1f * r, 1.5f * r, 2f * r), new Vector3(0, Random.Range(0, 360), 0));
-                    Part(root, ProceduralMeshes.Rock(v + 4), Lit(ArtV3.RockSide), new Vector3(0.55f * r, 0f, -0.3f * r), new Vector3(0.9f * r, 0.7f * r, 0.9f * r));
+                    Part(root, ProceduralMeshes.Rock(v), Lit(ArtV3.RockTop, Surf.Rock), new Vector3(0, 0.05f, 0), new Vector3(2.1f * r, 1.5f * r, 2f * r), new Vector3(0, Random.Range(0, 360), 0));
+                    Part(root, ProceduralMeshes.Rock(v + 4), Lit(ArtV3.RockSide, Surf.Rock), new Vector3(0.55f * r, 0f, -0.3f * r), new Vector3(0.9f * r, 0.7f * r, 0.9f * r));
                     break;
                 }
                 case ObstacleType.BigRock:
                 {
                     int v = Random.Range(0, 4);
-                    Part(root, ProceduralMeshes.Rock(v + 8), Lit(ArtV3.RockSide), new Vector3(0, 0.25f, 0), new Vector3(2.1f * r, 1.7f * r, 2f * r), new Vector3(0, Random.Range(0, 360), 0));
-                    Part(root, ProceduralMeshes.Blob(v), Lit(ArtV3.Grass), new Vector3(0.2f, 1.55f * r * 0.8f, 0.1f), new Vector3(1.6f, 0.55f, 1.4f));
-                    Part(root, ProceduralMeshes.Rock(v + 12), Lit(ArtV3.RockTop), new Vector3(-0.8f * r, 0f, 0.5f * r), new Vector3(0.8f * r, 0.6f * r, 0.8f * r));
+                    Part(root, ProceduralMeshes.Rock(v + 8), Lit(ArtV3.RockSide, Surf.Rock), new Vector3(0, 0.25f, 0), new Vector3(2.1f * r, 1.7f * r, 2f * r), new Vector3(0, Random.Range(0, 360), 0));
+                    Part(root, ProceduralMeshes.Blob(v), Lit(ArtV3.Grass, Surf.Leaf), new Vector3(0.2f, 1.55f * r * 0.8f, 0.1f), new Vector3(1.6f, 0.55f, 1.4f));
+                    Part(root, ProceduralMeshes.Rock(v + 12), Lit(ArtV3.RockTop, Surf.Rock), new Vector3(-0.8f * r, 0f, 0.5f * r), new Vector3(0.8f * r, 0.6f * r, 0.8f * r));
                     break;
                 }
                 case ObstacleType.Iceberg:
                 {
                     int v = Random.Range(0, 4);
-                    Part(root, ProceduralMeshes.Iceberg(v), Lit(ArtV3.Hex("#E8F8FF"), 0.25f), new Vector3(0, 0.3f, 0), new Vector3(2.4f, 2.4f, 2.4f), new Vector3(0, Random.Range(0, 360), 0));
-                    Part(root, ProceduralMeshes.Iceberg(v + 4), Lit(ArtV3.Hex("#9FDDF2"), 0.3f), new Vector3(0.7f, 0.1f, 0.4f), new Vector3(1.2f, 1.3f, 1.2f));
+                    Part(root, ProceduralMeshes.Iceberg(v), Lit(ArtV3.Hex("#E8F8FF"), Surf.Ice, 0.25f), new Vector3(0, 0.3f, 0), new Vector3(2.4f, 2.4f, 2.4f), new Vector3(0, Random.Range(0, 360), 0));
+                    Part(root, ProceduralMeshes.Iceberg(v + 4), Lit(ArtV3.Hex("#9FDDF2"), Surf.Ice, 0.3f), new Vector3(0.7f, 0.1f, 0.4f), new Vector3(1.2f, 1.3f, 1.2f));
                     break;
                 }
                 case ObstacleType.Wreck:
-                    Part(root, Capsule, Lit(ArtV3.Wood), new Vector3(0, 0.2f, 0), new Vector3(2f * r, (hl + r), 1.6f * r), new Vector3(0, 0, 90));
-                    Part(root, Cylinder, Lit(ArtV3.Bark), new Vector3(0.4f, 1.3f, 0), new Vector3(0.12f, 1.1f, 0.12f), new Vector3(0, 0, 12));
-                    Part(root, Cube, Lit(new Color(0.85f, 0.85f, 0.75f)), new Vector3(0.6f, 1.6f, 0), new Vector3(0.05f, 0.8f, 0.7f), new Vector3(0, 0, 12));
+                    Part(root, Capsule, Lit(ArtV3.Wood, Surf.Wood), new Vector3(0, 0.2f, 0), new Vector3(2f * r, (hl + r), 1.6f * r), new Vector3(0, 0, 90));
+                    Part(root, Cylinder, Lit(ArtV3.Bark, Surf.Wood), new Vector3(0.4f, 1.3f, 0), new Vector3(0.12f, 1.1f, 0.12f), new Vector3(0, 0, 12));
+                    Part(root, Cube, Lit(new Color(0.85f, 0.85f, 0.75f), Surf.Cloth), new Vector3(0.6f, 1.6f, 0), new Vector3(0.05f, 0.8f, 0.7f), new Vector3(0, 0, 12));
                     break;
                 case ObstacleType.Log:
-                    Part(root, Cylinder, Lit(ArtV3.Bark), new Vector3(0, 0.05f, 0), new Vector3(2f * r, hl + r, 2f * r), new Vector3(0, 0, 90));
-                    Part(root, Cylinder, Lit(ArtV3.Cliff), new Vector3(hl + r + 0.01f, 0.05f, 0), new Vector3(2f * r * 0.85f, 0.01f, 2f * r * 0.85f), new Vector3(0, 0, 90));
-                    Part(root, Cylinder, Lit(ArtV3.Cliff), new Vector3(-hl - r - 0.01f, 0.05f, 0), new Vector3(2f * r * 0.85f, 0.01f, 2f * r * 0.85f), new Vector3(0, 0, 90));
+                    Part(root, Cylinder, Lit(ArtV3.Bark, Surf.Bark), new Vector3(0, 0.05f, 0), new Vector3(2f * r, hl + r, 2f * r), new Vector3(0, 0, 90));
+                    Part(root, Cylinder, Lit(ArtV3.Cliff, Surf.Wood), new Vector3(hl + r + 0.01f, 0.05f, 0), new Vector3(2f * r * 0.85f, 0.01f, 2f * r * 0.85f), new Vector3(0, 0, 90));
+                    Part(root, Cylinder, Lit(ArtV3.Cliff, Surf.Wood), new Vector3(-hl - r - 0.01f, 0.05f, 0), new Vector3(2f * r * 0.85f, 0.01f, 2f * r * 0.85f), new Vector3(0, 0, 90));
                     break;
                 case ObstacleType.Shark:
                     var body = new GameObject("body").transform;
                     body.SetParent(root, false);
-                    Part(body, Capsule, Lit(ArtV3.Hex("#6F7D8C")), new Vector3(0, -0.05f, 0), new Vector3(0.9f, 1.1f, 0.9f), new Vector3(90, 0, 0));
-                    Part(body, Cone, Lit(ArtV3.Hex("#6F7D8C")), new Vector3(0, -0.05f, -1.0f), new Vector3(0.8f, 0.7f, 0.3f), new Vector3(-90, 0, 0));
-                    Part(body, Sphere, Lit(ArtV3.Hex("#EEF2F5")), new Vector3(0, -0.2f, 0.5f), new Vector3(0.6f, 0.2f, 0.4f));
+                    Part(body, Capsule, Lit(ArtV3.Hex("#6F7D8C"), Surf.Skin), new Vector3(0, -0.05f, 0), new Vector3(0.9f, 1.1f, 0.9f), new Vector3(90, 0, 0));
+                    Part(body, Cone, Lit(ArtV3.Hex("#6F7D8C"), Surf.Skin), new Vector3(0, -0.05f, -1.0f), new Vector3(0.8f, 0.7f, 0.3f), new Vector3(-90, 0, 0));
+                    Part(body, Sphere, Lit(ArtV3.Hex("#EEF2F5"), Surf.Skin), new Vector3(0, -0.2f, 0.5f), new Vector3(0.6f, 0.2f, 0.4f));
                     Part(body, Sphere, Lit(ArtV3.Eyes, 1.2f), new Vector3(0.28f, 0.12f, 0.75f), Vector3.one * 0.1f);
                     Part(body, Sphere, Lit(ArtV3.Eyes, 1.2f), new Vector3(-0.28f, 0.12f, 0.75f), Vector3.one * 0.1f);
                     Part(body, Cube, Lit(Color.white, 0.4f), new Vector3(0, -0.12f, 0.95f), new Vector3(0.45f, 0.05f, 0.06f));
-                    var fin = Part(root, Cone, Lit(ArtV3.Hex("#6F7D8C")), new Vector3(0, 0.25f, 0), new Vector3(0.12f, 0.75f, 0.6f), default, "fin");
+                    var fin = Part(root, Cone, Lit(ArtV3.Hex("#6F7D8C"), Surf.Skin), new Vector3(0, 0.25f, 0), new Vector3(0.12f, 0.75f, 0.6f), default, "fin");
                     fin.transform.SetAsLastSibling();
                     break;
             }

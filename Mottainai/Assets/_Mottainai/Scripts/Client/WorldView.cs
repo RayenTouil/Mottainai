@@ -116,6 +116,7 @@ namespace Mottainai.Client
             RenderSettings.ambientIntensity = 1f;
 
             NoiseTexture.Ensure();
+            MaterialLibrary.Ensure(); // gfx v3 phase 3: PBR texture arrays + surface presets (before any world material)
             var horizon = ArtV3.SkyHorizon;
             var zenith = ArtV3.SkyTop;
             Shader.SetGlobalVector("_MottainaiSkyHorizon", horizon);

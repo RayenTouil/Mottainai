@@ -15,7 +15,7 @@ Shader "Mottainai/Water"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry-10" }
+        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-499" } // after opaques: not in the depth copy or after-opaque SSAO
         Pass
         {
             Name "Forward"

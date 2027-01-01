@@ -53,11 +53,39 @@ namespace Mottainai.EditorTools
             Set(so, "m_DepthPrimingMode", p => p.intValue = 0);
             Set(so, "m_CopyDepthMode", p => p.intValue = 0); // after opaques
             so.ApplyModifiedPropertiesWithoutUndo();
-            foreach (var f in data.rendererFeatures) if (f is ScreenSpaceAmbientOcclusion) f.SetActive(false); // enabled per tier in the materials phase
+            ConfigureSsao(data, t);
             foreach (var step in FeatureSteps) step(data, t);
             SyncFeatureMap(data);
             data.SetDirty();
             EditorUtility.SetDirty(data);
+        }
+
+        /// Phase 3: SSAO off on Low; High = depth-only source, half res, 4 samples, Gaussian blur, applied after opaques
+        /// (no extra prepass on phones); Ultra = depth-normals prepass, full res, 8 samples, bilateral blur, lit by the shaders.
+        static void ConfigureSsao(UniversalRendererData data, int t)
+        {
+            if (t == 0)
+            {
+                foreach (var f in data.rendererFeatures) if (f is ScreenSpaceAmbientOcclusion) f.SetActive(false);
+                return;
+            }
+            var ssao = EnsureFeature<ScreenSpaceAmbientOcclusion>(data, "SSAO");
+            ssao.SetActive(true);
+            var so = new SerializedObject(ssao);
+            bool high = t == 1;
+            Set(so, "m_Settings.AOMethod", p => p.enumValueIndex = 0);             // blue noise
+            Set(so, "m_Settings.Downsample", p => p.boolValue = high);
+            Set(so, "m_Settings.AfterOpaque", p => p.boolValue = high);
+            Set(so, "m_Settings.Source", p => p.enumValueIndex = high ? 0 : 1);     // Depth / DepthNormals
+            Set(so, "m_Settings.NormalSamples", p => p.enumValueIndex = high ? 0 : 1);
+            Set(so, "m_Settings.Intensity", p => p.floatValue = high ? 1.1f : 1.4f);
+            Set(so, "m_Settings.DirectLightingStrength", p => p.floatValue = 0.2f);
+            Set(so, "m_Settings.Radius", p => p.floatValue = high ? 0.35f : 0.5f);
+            Set(so, "m_Settings.Samples", p => p.enumValueIndex = high ? 2 : 1);    // Low (4) / Medium (8)
+            Set(so, "m_Settings.BlurQuality", p => p.enumValueIndex = high ? 1 : 0); // Gaussian / Bilateral
+            Set(so, "m_Settings.Falloff", p => p.floatValue = 80f);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(ssao);
         }
 
         static void ConfigureAsset(UniversalRenderPipelineAsset rp, UniversalRendererData data, int t)

@@ -4,9 +4,11 @@ using UnityEngine;
 namespace Mottainai.Client
 {
     /// Vertex-coloured mesh builder for instanced scenery. Colours are authored in sRGB and stored linear;
-    /// vertex alpha = wind sway weight (0 = rigid).
+    /// vertex alpha = wind sway weight (0 = rigid), uv0.x = surface preset (Surf) of the element being built.
     public sealed class MeshKit
     {
+        public Surf Mat = Surf.Leaf;
+        readonly List<Vector2> uv = new List<Vector2>();
         readonly List<Vector3> v = new List<Vector3>();
         readonly List<Vector3> n = new List<Vector3>();
         readonly List<Color32> c = new List<Color32>();
@@ -20,7 +22,7 @@ namespace Mottainai.Client
 
         public int Vert(Vector3 p, Vector3 normal, Color col, float sway = 0f)
         {
-            v.Add(p); n.Add(normal); c.Add(Lin(col, sway));
+            v.Add(p); n.Add(normal); c.Add(Lin(col, sway)); uv.Add(new Vector2((float)Mat, 0f));
             return v.Count - 1;
         }
 
@@ -36,6 +38,7 @@ namespace Mottainai.Client
             v.Add(a); v.Add(b); v.Add(d);
             n.Add(nn); n.Add(nn); n.Add(nn);
             c.Add(Lin(ca, sa)); c.Add(Lin(cb, sb)); c.Add(Lin(cd, sd));
+            var m = new Vector2((float)Mat, 0f); uv.Add(m); uv.Add(m); uv.Add(m);
             t.Add(i); t.Add(i + 1); t.Add(i + 2);
         }
 
@@ -155,7 +158,7 @@ namespace Mottainai.Client
         public Mesh Build(string name)
         {
             var m = new Mesh { name = name, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-            m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetTriangles(t, 0);
+            m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetUVs(0, uv); m.SetTriangles(t, 0);
             m.RecalculateBounds();
             m.UploadMeshData(true);
             return m;

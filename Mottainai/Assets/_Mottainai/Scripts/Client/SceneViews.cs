@@ -27,9 +27,9 @@ namespace Mottainai.Client
         {
             var t = transform;
             // v3 §6: yellow inflatable oval ring (12 x 24 segs), dark mid band, dark floor, orange life ring on the bow; matte
-            VisualFactory.Part(t, ProceduralMeshes.Torus(0.85f, 0.35f, 1.35f, 64, 24), VisualFactory.Lit(ArtV3.RaftBody), new Vector3(0, 0.26f, 0), Vector3.one, default, "hull");
-            VisualFactory.Part(t, ProceduralMeshes.Torus(1.18f, 0.045f, 1.252f, 64, 8), VisualFactory.Lit(ArtV3.RaftBand), new Vector3(0, 0.26f, 0), Vector3.one, default, "band");
-            VisualFactory.Part(t, VisualFactory.Cylinder, VisualFactory.Lit(ArtV3.RaftFloor), new Vector3(0, 0.08f, 0), new Vector3(1.75f, 0.04f, 2.35f), default, "floor");
+            VisualFactory.Part(t, ProceduralMeshes.Torus(0.85f, 0.35f, 1.35f, 64, 24), VisualFactory.Lit(ArtV3.RaftBody, Surf.Rubber), new Vector3(0, 0.26f, 0), Vector3.one, default, "hull");
+            VisualFactory.Part(t, ProceduralMeshes.Torus(1.18f, 0.045f, 1.252f, 64, 8), VisualFactory.Lit(ArtV3.RaftBand, Surf.Rubber), new Vector3(0, 0.26f, 0), Vector3.one, default, "band");
+            VisualFactory.Part(t, VisualFactory.Cylinder, VisualFactory.Lit(ArtV3.RaftFloor, Surf.Rubber), new Vector3(0, 0.08f, 0), new Vector3(1.75f, 0.04f, 2.35f), default, "floor");
             var lifeRing = new GameObject("lifeRing").transform;
             lifeRing.SetParent(t, false);
             lifeRing.localPosition = new Vector3(0, 0.58f, 1.42f);
@@ -131,16 +131,16 @@ namespace Mottainai.Client
             if (side != 0)
             {
                 // CC0 paddle (blade down, see ModelImportRules) over the same span as the primitive shaft + blade
-                if (VisualFactory.Model("Raft/paddle", tool, 1.34f, new Vector3(side * 0.4f, -0.3f, 0), new Vector3(0, 0, side * 40f), "paddle") == null)
+                if (VisualFactory.Model("Raft/paddle", tool, 1.34f, new Vector3(side * 0.4f, -0.3f, 0), new Vector3(0, 0, side * 40f), "paddle", surf: Surf.Wood) == null)
                 {
-                    VisualFactory.Part(tool, VisualFactory.Cylinder, VisualFactory.Lit(ArtV3.Wood), new Vector3(side * 0.35f, -0.25f, 0), new Vector3(0.06f, 0.6f, 0.06f), new Vector3(0, 0, side * 40f));
-                    VisualFactory.Part(tool, VisualFactory.Cube, VisualFactory.Lit(ArtV3.Wood), new Vector3(side * 0.72f, -0.68f, 0), new Vector3(0.05f, 0.35f, 0.22f), new Vector3(0, 0, side * 40f));
+                    VisualFactory.Part(tool, VisualFactory.Cylinder, VisualFactory.Lit(ArtV3.Wood, Surf.Wood), new Vector3(side * 0.35f, -0.25f, 0), new Vector3(0.06f, 0.6f, 0.06f), new Vector3(0, 0, side * 40f));
+                    VisualFactory.Part(tool, VisualFactory.Cube, VisualFactory.Lit(ArtV3.Wood, Surf.Wood), new Vector3(side * 0.72f, -0.68f, 0), new Vector3(0.05f, 0.35f, 0.22f), new Vector3(0, 0, side * 40f));
                 }
             }
             else
             {
-                VisualFactory.Part(tool, VisualFactory.Cylinder, VisualFactory.Lit(ArtV3.Wood), new Vector3(0, 0.2f, 0.25f), new Vector3(0.05f, 0.45f, 0.05f), new Vector3(60, 0, 0));
-                VisualFactory.Part(tool, ProceduralMeshes.Torus(0.22f, 0.025f, 1f, 16, 5), VisualFactory.Lit(ArtV3.Hex("#DDE3E8")), new Vector3(0, 0.45f, 0.62f), Vector3.one, new Vector3(-30, 0, 0), "rim");
+                VisualFactory.Part(tool, VisualFactory.Cylinder, VisualFactory.Lit(ArtV3.Wood, Surf.Wood), new Vector3(0, 0.2f, 0.25f), new Vector3(0.05f, 0.45f, 0.05f), new Vector3(60, 0, 0));
+                VisualFactory.Part(tool, ProceduralMeshes.Torus(0.22f, 0.025f, 1f, 16, 5), VisualFactory.Lit(ArtV3.Hex("#DDE3E8"), Surf.Metal), new Vector3(0, 0.45f, 0.62f), Vector3.one, new Vector3(-30, 0, 0), "rim");
                 VisualFactory.Part(tool, VisualFactory.Sphere, VisualFactory.Transparent(new Color(1f, 1f, 1f, 0.5f)), new Vector3(0, 0.4f, 0.65f), new Vector3(0.42f, 0.18f, 0.42f), new Vector3(-30, 0, 0), "mesh");
             }
             return root;

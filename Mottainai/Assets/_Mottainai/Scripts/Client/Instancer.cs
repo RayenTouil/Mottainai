@@ -145,6 +145,7 @@ namespace Mottainai.Client
     public static class Instancer
     {
         static readonly List<InstanceBatch> batches = new List<InstanceBatch>();
+        public static IReadOnlyList<InstanceBatch> All => batches;
         static readonly Plane[] planes = new Plane[6];
         static readonly float[] planeArr = new float[24];
         static bool hooked;

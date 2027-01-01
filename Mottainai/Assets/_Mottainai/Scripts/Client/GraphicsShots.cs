@@ -301,6 +301,8 @@ namespace Mottainai.Client
             Debug.Log($"[GFXBENCH] tier {GraphicsTier.Current} frames {frameMs.Count} avg {1000f / avg:F1} fps ({avg:F2} ms) 1%low {1000f / worst1:F1} fps draws {dcSum / k} setpass {setpassSum / k} tris {trisSum / k} texMB {texMax / 1048576f:F0} cpuMain {mainSum / k:F2} ms cpuRender {renderSum / k:F2} ms update {updSum / k:F2} late {lateSum / k:F2} instancer {instSum / k:F3} urpCam {camSum / k:F2} ms {(Application.isBatchMode ? "batchmode-1080p-sync" : "player")} gpu='{SystemInfo.graphicsDeviceName}'");
             dcRec.Dispose(); trisRec.Dispose(); setpassRec.Dispose(); texRec.Dispose(); mainRec.Dispose(); renderRec.Dispose(); updRec.Dispose(); lateRec.Dispose(); instRec.Dispose(); camRec.Dispose();
             LogDrawBreakdown();
+            Debug.Log($"[GFXTEX] tier {GraphicsTier.Current} {MaterialLibrary.Report()}");
+            LogMaterialCoverage();
             benching = false;
             NextTier();
         }
@@ -325,6 +327,30 @@ namespace Mottainai.Client
             var sb = new System.Text.StringBuilder($"[GFXBENCH] tier {GraphicsTier.Current} renderer submeshes in view {total}:");
             for (int i = 0; i < Mathf.Min(14, list.Count); i++) sb.Append($" {list[i].Key}={list[i].Value}");
             Debug.Log(sb.ToString());
+        }
+
+        /// Phase 3 QA: every opaque world material (GameObjects, pooled proxies, instanced batches) is on a PBR shader with a valid preset.
+        void LogMaterialCoverage()
+        {
+            int pbr = 0, other = 0, badSurf = 0, total = 0;
+            var others = new System.Collections.Generic.HashSet<string>();
+            void Check(Material m, string where)
+            {
+                if (m == null) return;
+                total++;
+                string sh = m.shader != null ? m.shader.name : "null";
+                if (sh == "Mottainai/Toon" || sh == "Mottainai/Foliage" || sh == "Mottainai/Terrain")
+                {
+                    pbr++;
+                    if (sh == "Mottainai/Toon") { float sf = m.GetFloat("_Surface"); if (sf < 0f || sf > 23f) badSurf++; }
+                }
+                else if (sh == "Mottainai/Water" || sh == "Mottainai/Sky" || sh == "Mottainai/Transparent") { }
+                else { other++; others.Add(sh + "@" + where); }
+            }
+            foreach (var r in world.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials) Check(m, r.name);
+            foreach (var b in Instancer.All) Check(b.Material, b.Name);
+            Debug.Log($"[GFXMAT] tier {GraphicsTier.Current} materials {total} pbr {pbr} nonPbrOpaque {other} badSurface {badSurf} arrays {(MaterialLibrary.HasTextures ? "ok" : "MISSING")} {string.Join(",", others)}");
         }
 
         void Finish()

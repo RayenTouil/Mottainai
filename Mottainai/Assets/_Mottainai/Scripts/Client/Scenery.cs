@@ -50,10 +50,10 @@ namespace Mottainai.Client
             if (!tiles) // v3 fallback when the baked tiles are missing
             {
                 var reedA = ReedClump(1); var reedB = ReedClump(2);
-                var matA = VisualFactory.Lit(ArtV3.GrassDark);
-                var matB = VisualFactory.Lit(ArtV3.Grass);
-                var rockMat = VisualFactory.Lit(ArtV3.RockTop);
-                var rockMatB = VisualFactory.Lit(ArtV3.RockSide);
+                var matA = VisualFactory.Lit(ArtV3.GrassDark, Surf.Blade);
+                var matB = VisualFactory.Lit(ArtV3.Grass, Surf.Blade);
+                var rockMat = VisualFactory.Lit(ArtV3.RockTop, Surf.Rock);
+                var rockMatB = VisualFactory.Lit(ArtV3.RockSide, Surf.Rock);
                 for (int i = 0; i < ReedCount; i++)
                 {
                     reeds[i] = VisualFactory.Part(transform, i % 2 == 0 ? reedA : reedB, i % 2 == 0 ? matA : matB, Vector3.zero, Vector3.one, default, "reeds").transform;
