@@ -12,6 +12,7 @@ namespace Mottainai.Client
         public BankTileSet Set => set;
         public Material TerrainMaterial => terrain;
         const int SlotsPerSide = 6;
+        public static bool FloraShadows = true;
 
         BankTileSet set;
         Material terrain;
@@ -21,6 +22,10 @@ namespace Mottainai.Client
         bool scatterDirty;
         readonly Slot[] slots = new Slot[SlotsPerSide * 2];
         readonly InstanceBatch[] flora = new InstanceBatch[(int)Flora.Count];
+        readonly InstanceBatch[] floraShadow = new InstanceBatch[(int)Flora.Count]; // shadow-only casters on the LOD1 mesh (trees, rocks)
+        readonly System.Collections.Generic.List<BankLight.Caster> casters = new System.Collections.Generic.List<BankLight.Caster>(2048);
+        BankLight bankLight;
+        LightCards lightCards;
 
         class Slot { public Transform t; public MeshFilter[] f = new MeshFilter[3]; public int cell = int.MinValue, tile; public bool mirror; public int side; }
 
@@ -40,6 +45,7 @@ namespace Mottainai.Client
         void OnDestroy()
         {
             foreach (var b in flora) if (b != null) Instancer.Remove(b);
+            foreach (var b in floraShadow) if (b != null) Instancer.Remove(b);
             if (Instance == this) Instance = null;
         }
 
@@ -84,6 +90,8 @@ namespace Mottainai.Client
                 sl.t.gameObject.SetActive(false);
                 slots[i] = sl;
             }
+            bankLight = BankLight.Create(this);
+            lightCards = LightCards.Create(transform);
             var mat = FoliageMeshes.SharedMaterial;
             for (int k = 0; k < flora.Length; k++)
             {
@@ -92,10 +100,20 @@ namespace Mottainai.Client
                 b.Radius = FoliageMeshes.Radius((Flora)k);
                 b.Static = true;
                 b.NoReflection = (Flora)k == Flora.Grass || (Flora)k == Flora.Reed; // tiny in the mirror, a third of the instances
-                if ((Flora)k != Flora.Grass && (Flora)k != Flora.Reed) b.Shadows = UnityEngine.Rendering.ShadowCastingMode.On; // trees/bushes/rocks shade banks + water
                 flora[k] = b;
+                if (!FloraShadows || !CastsShadow((Flora)k)) continue;
+                // forest shadows on the banks + water (phase 5): a shadow-only batch on the coarser LOD1 mesh keeps the
+                // 4-cascade Ultra shadow pass cheap; the visible batch stays at full LOD detail
+                var lods = FoliageMeshes.Lods((Flora)k);
+                var sm = lods[1] ?? lods[0];
+                var sb = Instancer.Create("floraShadow_" + (Flora)k, new[] { sm, sm, sm }, mat, this);
+                sb.LodDistances = b.LodDistances; sb.Radius = b.Radius; sb.Static = true; sb.NoReflection = true;
+                sb.Shadows = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                floraShadow[k] = sb;
             }
         }
+
+        static bool CastsShadow(Flora k) => k == Flora.Pine || k == Flora.Round || k == Flora.Rock;
 
         static uint Hash(int a, int b, int c, int d) => Noise.Hash(a * 73856093 ^ b * 19349663, c * 83492791 ^ d, 0x9E37u);
 
@@ -185,6 +203,8 @@ namespace Mottainai.Client
         {
             scatterDirty = false;
             foreach (var b in flora) b.Clear();
+            foreach (var b in floraShadow) b?.Clear();
+            casters.Clear();
             foreach (var sl in slots)
             {
                 if (sl.cell < c0 || sl.cell > c1) continue;
@@ -198,9 +218,14 @@ namespace Mottainai.Client
                     if (Noise.Hash01(h) >= Density((Flora)k, scatterTier)) continue;
                     float scale = 0.5f + 1.5f * (p.w - (int)p.w) / 0.999f;
                     var pos = WaterSim.Widen(new Vector3(sx * (hw + p.x), p.y, z0 + (sl.mirror ? len - p.z : p.z)));
-                    flora[k].Add(pos, Noise.Hash01(Noise.Hash(h)) * 360f, Vector3.one * scale);
+                    float yaw = Noise.Hash01(Noise.Hash(h)) * 360f;
+                    flora[k].Add(pos, yaw, Vector3.one * scale);
+                    if (BankLight.IsRealtimeCaster(pos, hw)) floraShadow[k]?.Add(pos, yaw, Vector3.one * scale);
+                    if ((Flora)k != Flora.Grass && (Flora)k != Flora.Reed) casters.Add(new BankLight.Caster { p = pos, kind = (Flora)k, scale = scale });
                 }
             }
+            if (bankLight != null) bankLight.Request(c0, c1, seed * 31 + (int)scatterTier, casters);
+            if (lightCards != null) lightCards.Rebuild(casters, scatterTier, hw);
         }
     }
 }

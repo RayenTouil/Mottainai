@@ -44,6 +44,7 @@ Shader "Mottainai/Water"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/_Mottainai/Shaders/Include/MottainaiAtmosphere.hlsl"
+            #include "Assets/_Mottainai/Shaders/Include/MottainaiBakedLight.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Assets/_Mottainai/Shaders/Include/MottainaiWater.hlsl"
@@ -149,6 +150,7 @@ Shader "Mottainai/Water"
 
                 // --- light
                 Light light = GetMainLight(TransformWorldToShadowCoord(posWS));
+                light.shadowAttenuation = MN_MixShadow(lerp(light.shadowAttenuation, 1.0, GetMainLightShadowFade(posWS)), MN_Baked(posWS), posWS);
                 float shadow = lerp(1.0, light.shadowAttenuation, 0.75);
                 float3 L = light.direction, lightC = light.color;
                 float3 amb = SampleSH(float3(0, 1, 0));

@@ -1,5 +1,6 @@
 // Shared PBR layer for the gfx v3 shaders (Toon surfaces, Foliage/kit, Terrain).
-// URP UniversalFragmentPBR does the lighting (shadows, SSAO, SH, reflections); this file adds the CC0 texture arrays,
+// URP BRDF / GI / main light do the lighting (shadows, SSAO, SH, reflections; the scene has only the sun, so no additional-light
+// loop), with the baked bank light mixed into the sun shadow (MN_BAKED_RECEIVER); this file adds the CC0 texture arrays,
 // palette tinting, height wetness, a stylized wrap fill and the subsurface approximation.
 // Surface presets live in global arrays filled by MaterialLibrary.cs (index = Surf enum).
 #ifndef MOTTAINAI_PBR_INCLUDED
@@ -8,6 +9,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Assets/_Mottainai/Shaders/Include/MottainaiAtmosphere.hlsl"
+#include "Assets/_Mottainai/Shaders/Include/MottainaiBakedLight.hlsl"
 
 TEXTURE2D_ARRAY(_MN_KitAlbedo); SAMPLER(sampler_MN_KitAlbedo);
 TEXTURE2D_ARRAY(_MN_KitNormal);
@@ -186,12 +188,21 @@ half4 MN_Shade(InputData d, MNSurf s, float4 atm, float3 emission)
     sd.emission = emission;
     sd.alpha = 1;
     sd.normalTS = float3(0, 0, 1);
-    half4 c = UniversalFragmentPBR(d, sd);
-    Light l = GetMainLight(d.shadowCoord, d.positionWS, d.shadowMask);
-    c.rgb += MN_Extra(l, d.normalWS, d.viewDirectionWS, s) * s.occlusion;
-    c.rgb = MN_ApplyAtmos(c.rgb, atm);
-    c.a = 1;
-    return c;
+    BRDFData brdf;
+    InitializeBRDFData(sd, brdf);
+    BRDFData brdfCC = CreateClearCoatBRDFData(sd, brdf);
+    AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(d, sd);
+    Light l = GetMainLight(d, d.shadowMask, ao);
+#if defined(MN_BAKED_RECEIVER)
+    float3 bk = MN_Baked(d.positionWS);
+    l.shadowAttenuation = MN_MixShadow(l.shadowAttenuation, bk, d.positionWS);
+    ao.indirectAmbientOcclusion *= lerp(1.0, bk.y, MN_BAKED_RECEIVER);
+#endif
+    float3 c = GlobalIllumination(brdf, brdfCC, 0, d.bakedGI, ao.indirectAmbientOcclusion, d.positionWS, d.normalWS, d.viewDirectionWS, d.normalizedScreenSpaceUV);
+    c += LightingPhysicallyBased(brdf, brdfCC, l, d.normalWS, d.viewDirectionWS, 0, false) + sd.emission;
+    c += MN_Extra(l, d.normalWS, d.viewDirectionWS, s) * s.occlusion;
+    c = MN_ApplyAtmos(min(c, 60000.0), atm);
+    return half4(c, 1);
 }
 
 // object scale (columns of the object-to-world matrix)

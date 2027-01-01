@@ -43,6 +43,9 @@ namespace Mottainai.Client
                 if (a[i] == "-gfxbench") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out BenchSeconds);
                 if (a[i] == "-gfxbenchat") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out BenchAt);
                 if (a[i] == "-gfxnoplanar") PlanarReflection.ForceOff = true; // diagnostics: bench without the mirror pass
+                if (a[i] == "-gfxnoshafts") SunShaftsFeature.Enabled = false; // diagnostics: bench without volumetric light
+                if (a[i] == "-gfxmsaa") int.TryParse(a[i + 1], out MsaaOverride); // diagnostics: MSAA sample count override
+                if (a[i] == "-gfxnoflorashadow") BankTiles.FloraShadows = false; // diagnostics: bench without forest shadow casters
                 if (a[i] == "-gfxnoshots") ShotsOff = a[i + 1] == "1";
             }
             if (Application.isEditor && File.Exists(RequestFile))
@@ -98,6 +101,7 @@ namespace Mottainai.Client
         int shot, warm, tierIdx = -1;
         string[] tiers;
         bool benching;
+        int msaaRestore;
         readonly List<string> written = new List<string>();
         float startReal;
         // bench: explicit 1080p renders (batchmode) or the player's own frames, profiler counters per tier
@@ -256,6 +260,9 @@ namespace Mottainai.Client
 
         void StartBench()
         {
+            BankLight.Synchronous = false; // measure the time-sliced device bake
+            if (GraphicsShots.MsaaOverride > 0 && GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rpa)
+            { msaaRestore = rpa.msaaSampleCount; rpa.msaaSampleCount = GraphicsShots.MsaaOverride; }
             benching = true; warm = 0;
             frameMs.Clear();
             benchLeft = Mathf.RoundToInt(GraphicsShots.BenchSeconds * 60f);
@@ -315,6 +322,8 @@ namespace Mottainai.Client
             LogDrawBreakdown();
             Debug.Log($"[GFXTEX] tier {GraphicsTier.Current} {MaterialLibrary.Report()}");
             LogMaterialCoverage();
+            BankLight.Synchronous = Application.isBatchMode;
+            if (msaaRestore > 0 && GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rpb) { rpb.msaaSampleCount = msaaRestore; msaaRestore = 0; }
             benching = false;
             NextTier();
         }
@@ -460,6 +469,7 @@ namespace Mottainai.Client
             if (!Application.isEditor) Application.Quit(0);
         }
 
+        public static int MsaaOverride;
         public static void Capture(Camera cam, string path, int w, int h)
         {
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);

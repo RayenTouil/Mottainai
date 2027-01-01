@@ -38,6 +38,7 @@ Shader "Mottainai/Toon"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP // Forward+ (High/Ultra): sky reflection + lights come from the cluster path
             #pragma multi_compile_instancing
             // fog: MottainaiAtmosphere (per-vertex inscatter), no Unity fog variants
+            #define MN_BAKED_RECEIVER 0.0 // baked forest shadow (no ground AO on props)
             #include "Assets/_Mottainai/Shaders/Include/MottainaiPBR.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);

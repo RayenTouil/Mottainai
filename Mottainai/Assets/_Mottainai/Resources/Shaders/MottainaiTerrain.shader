@@ -40,6 +40,7 @@ Shader "Mottainai/Terrain"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP // Forward+ (High/Ultra): sky reflection + lights come from the cluster path
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             // fog: MottainaiAtmosphere (per-vertex inscatter), no Unity fog variants
+            #define MN_BAKED_RECEIVER 1.0 // baked forest shadow + AO
             #include "Assets/_Mottainai/Shaders/Include/MottainaiPBR.hlsl"
             #if defined(LOD_FADE_CROSSFADE)
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"

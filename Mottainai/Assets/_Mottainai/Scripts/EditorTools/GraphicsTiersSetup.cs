@@ -54,6 +54,7 @@ namespace Mottainai.EditorTools
             Set(so, "m_CopyDepthMode", p => p.intValue = 0); // after opaques
             so.ApplyModifiedPropertiesWithoutUndo();
             ConfigureSsao(data, t);
+            ConfigureShafts(data, t);
             foreach (var step in FeatureSteps) step(data, t);
             SyncFeatureMap(data);
             data.SetDirty();
@@ -86,6 +87,17 @@ namespace Mottainai.EditorTools
             Set(so, "m_Settings.Falloff", p => p.floatValue = 80f);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(ssao);
+        }
+
+        /// Phase 5 volumetric light: Low none (light-ray cards in the scene), High screen-space shafts, Ultra shadow-map raymarch.
+        static void ConfigureShafts(UniversalRendererData data, int t)
+        {
+            if (t == 0) { RemoveFeature<Mottainai.Client.SunShaftsFeature>(data); return; }
+            var f = EnsureFeature<Mottainai.Client.SunShaftsFeature>(data, "SunShafts");
+            f.SetActive(true);
+            f.mode = t == 2 ? Mottainai.Client.SunShaftsFeature.Mode.Volumetric : Mottainai.Client.SunShaftsFeature.Mode.ScreenSpace;
+            f.intensity = 1f;
+            EditorUtility.SetDirty(f);
         }
 
         static void ConfigureAsset(UniversalRenderPipelineAsset rp, UniversalRendererData data, int t)
