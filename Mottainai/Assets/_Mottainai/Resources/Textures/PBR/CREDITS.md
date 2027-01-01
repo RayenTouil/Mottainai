@@ -1,0 +1,11 @@
+# PBR texture sets (CC0, ambientCG.com)
+- terrain: Grass004 (2K) https://ambientcg.com/view?id=Grass004
+- terrain: Ground110 (2K) https://ambientcg.com/view?id=Ground110
+- terrain: Ground097 (2K) https://ambientcg.com/view?id=Ground097
+- terrain: Rock020 (2K) https://ambientcg.com/view?id=Rock020
+- kit bark: Bark012 (1K) https://ambientcg.com/view?id=Bark012
+- kit wood: Wood097 (1K) https://ambientcg.com/view?id=Wood097
+- kit metal: Metal009 (1K) https://ambientcg.com/view?id=Metal009
+- kit paint: PaintedMetal004 (1K) https://ambientcg.com/view?id=PaintedMetal004
+- kit plastic: Plastic010 (1K) https://ambientcg.com/view?id=Plastic010
+- kit rubber: Rubber004 (1K) https://ambientcg.com/view?id=Rubber004
