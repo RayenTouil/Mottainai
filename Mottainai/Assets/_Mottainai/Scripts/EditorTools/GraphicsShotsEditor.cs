@@ -20,19 +20,20 @@ namespace Mottainai.EditorTools
 
         [MenuItem("Mottainai/Graphics/Capture Shots (before)", priority = 40)] static void MenuBefore() => Begin("before", "", "", 0f, false);
         [MenuItem("Mottainai/Graphics/Capture Shots (after, current tier)", priority = 41)] static void MenuAfter() => Begin("after", "", "", 0f, false);
-        [MenuItem("Mottainai/Graphics/Capture Shots (after, all tiers)", priority = 42)] static void MenuAfterTiers() => Begin("after_ultra", "ultra", "", 0f, false);
+        [MenuItem("Mottainai/Graphics/Capture Shots (after, all tiers)", priority = 42)] static void MenuAfterTiers() => Begin("after", "low,high,ultra", "", 0f, false);
+        [MenuItem("Mottainai/Graphics/Bench All Tiers (10 s each)", priority = 43)] static void MenuBench() => Begin("bench", "low,high,ultra", "", 0f, false, DefaultDir, "10", "1");
 
         public static void CaptureBatch()
         {
             string Arg(string n, string d) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, n); return i >= 0 && i + 1 < a.Length ? a[i + 1] : d; }
             float.TryParse(Arg("-gfxgif", "0"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gif);
-            Begin(Arg("-gfxprefix", "after"), Arg("-gfxtier", ""), Arg("-gfxonly", ""), gif, true, Arg("-gfxdir", DefaultDir));
+            Begin(Arg("-gfxprefix", "after"), Arg("-gfxtier", ""), Arg("-gfxonly", ""), gif, true, Arg("-gfxdir", DefaultDir), Arg("-gfxbench", "0"), Arg("-gfxnoshots", "0"));
         }
 
-        static void Begin(string prefix, string tier, string only, float gif, bool batch, string dir = DefaultDir)
+        static void Begin(string prefix, string tier, string only, float gif, bool batch, string dir = DefaultDir, string bench = "0", string noShots = "0")
         {
             Directory.CreateDirectory("Temp");
-            File.WriteAllLines(GraphicsShots.RequestFile, new[] { "dir=" + Path.GetFullPath(dir), "prefix=" + prefix, "tier=" + tier, "only=" + only, "seed=4242", "gif=" + gif.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+            File.WriteAllLines(GraphicsShots.RequestFile, new[] { "dir=" + Path.GetFullPath(dir), "prefix=" + prefix, "tier=" + tier, "only=" + only, "seed=4242", "gif=" + gif.ToString(System.Globalization.CultureInfo.InvariantCulture), "bench=" + bench, "noshots=" + noShots });
             SessionState.SetBool(BatchKey, batch);
             SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
             EditorSceneManager.OpenScene("Assets/_Mottainai/Scenes/Bootstrap.unity");

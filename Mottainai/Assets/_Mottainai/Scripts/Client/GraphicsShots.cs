@@ -16,7 +16,8 @@ namespace Mottainai.Client
         public static bool Done, Failed;
         public static string Dir = "", Prefix = "after", Tier = "", Only = "";
         public static int Seed = 4242, Width = 1920, Height = 1080;
-        public static float GifSeconds;
+        public static float GifSeconds, BenchSeconds;
+        public static bool ShotsOff;
 
         public static bool TryStart()
         {
@@ -39,6 +40,8 @@ namespace Mottainai.Client
                 if (a[i] == "-gfxonly") Only = a[i + 1];
                 if (a[i] == "-gfxseed") int.TryParse(a[i + 1], out Seed);
                 if (a[i] == "-gfxgif") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out GifSeconds);
+                if (a[i] == "-gfxbench") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out BenchSeconds);
+                if (a[i] == "-gfxnoshots") ShotsOff = a[i + 1] == "1";
             }
             if (Application.isEditor && File.Exists(RequestFile))
             {
@@ -54,6 +57,8 @@ namespace Mottainai.Client
                     else if (key == "only") Only = v;
                     else if (key == "seed") int.TryParse(v, out Seed);
                     else if (key == "gif") float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out GifSeconds);
+                    else if (key == "bench") float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out BenchSeconds);
+                    else if (key == "noshots") ShotsOff = v == "1";
                 }
                 File.Delete(RequestFile);
             }
@@ -88,35 +93,83 @@ namespace Mottainai.Client
         WorldView world;
         MatchSim sim;
         readonly SnapshotFrame frame = new SnapshotFrame();
-        int shot, warm;
-        float lastCapture = -1f;
+        int shot, warm, tierIdx = -1;
+        string[] tiers;
+        bool benching;
         readonly List<string> written = new List<string>();
         float startReal;
+        // bench: explicit 1080p renders (batchmode) or the player's own frames, profiler counters per tier
+        readonly List<float> frameMs = new List<float>(4096);
+        int benchLeft;
+        float lastReal;
+        long dcSum, trisSum, setpassSum, texMax; int statN;
+        Unity.Profiling.ProfilerRecorder dcRec, trisRec, setpassRec, texRec;
+        RenderTexture benchRt;
+        Texture2D syncTex;
+        int gifFrame, gifFrames;
 
         void Start()
         {
             startReal = Time.realtimeSinceStartup;
             Time.captureDeltaTime = 1f / 60f; // deterministic game time, independent of render speed
             Application.targetFrameRate = -1;
+            QualitySettings.vSyncCount = 0;
             GraphicsTier.Init();
-            GraphicsTier.ApplyByName(GraphicsShots.Tier);
-            GraphicsShotsHooks.BeforeWorld?.Invoke(GraphicsShots.Tier);
+            tiers = string.IsNullOrEmpty(GraphicsShots.Tier) ? new[] { "" } : GraphicsShots.Tier.Split(',');
+            GraphicsTier.ApplyByName(tiers[0]);
+            GraphicsShotsHooks.BeforeWorld?.Invoke(tiers[0]);
             world = WorldView.Create(null);
             world.Attract = false;
-            var t = GameTuning.Current;
-            sim = new MatchSim(GraphicsShots.Seed, t, new ShotMode(t));
             Directory.CreateDirectory(GraphicsShots.Dir);
-            Debug.Log($"[GFXSHOTS] seed {GraphicsShots.Seed} prefix {GraphicsShots.Prefix} tier '{GraphicsShots.Tier}' -> {Path.GetFullPath(GraphicsShots.Dir)}");
+            Debug.Log($"[GFXSHOTS] seed {GraphicsShots.Seed} prefix {GraphicsShots.Prefix} tiers '{GraphicsShots.Tier}' bench {GraphicsShots.BenchSeconds}s gif {GraphicsShots.GifSeconds}s -> {Path.GetFullPath(GraphicsShots.Dir)}");
+            NextTier();
+        }
+
+        string TierName => tiers[tierIdx];
+        string Prefix => string.IsNullOrEmpty(TierName) ? GraphicsShots.Prefix : $"{GraphicsShots.Prefix}_{TierName.ToLowerInvariant()}";
+
+        void NextTier()
+        {
+            tierIdx++;
+            if (tierIdx >= tiers.Length) { Finish(); return; }
+            GraphicsTier.ApplyByName(TierName);
+            var t = GameTuning.Current;
+            sim = new MatchSim(GraphicsShots.Seed, t, new ShotMode(t)); // same course + bots for every tier
+            world.ResetWorld();
+            shot = 0; warm = 0; benching = false;
+            gifFrames = Mathf.RoundToInt(GraphicsShots.GifSeconds * 15f); gifFrame = 0;
+            if (GraphicsShots.ShotsOff) shot = Shots.Length;
+            SkipFiltered();
+            if (shot >= Shots.Length) AfterShots();
+            Debug.Log($"[GFXSHOTS] tier {GraphicsTier.Current} quality '{QualitySettings.names[QualitySettings.GetQualityLevel()]}' pipeline '{GraphicsTier.Pipeline?.name}'");
+        }
+
+        void SkipFiltered() { while (shot < Shots.Length && !string.IsNullOrEmpty(GraphicsShots.Only) && !Shots[shot].name.Contains(GraphicsShots.Only)) shot++; }
+
+        void AfterShots()
+        {
+            if (GraphicsShots.BenchSeconds > 0f && !benching) { StartBench(); return; }
+            NextTier();
         }
 
         int TargetTick(float matchTime) => Mathf.RoundToInt((matchTime + GameTuning.Current.countdown) * 60f);
 
+        float CurrentTargetTime
+        {
+            get
+            {
+                if (benching) return 20f;
+                var sh = Shots[Mathf.Min(shot, Shots.Length - 1)];
+                return gifFrames > 0 && sh.name == "05_lake" ? sh.time - GraphicsShots.GifSeconds : sh.time; // GIF ends on the still
+            }
+        }
+
         void Update()
         {
-            if (shot >= Shots.Length) return;
-            while (shot < Shots.Length && !string.IsNullOrEmpty(GraphicsShots.Only) && !Shots[shot].name.Contains(GraphicsShots.Only)) shot++;
-            if (shot >= Shots.Length) { Finish(); return; }
-            int target = TargetTick(Shots[shot].time);
+            if (GraphicsShots.Done || tierIdx >= tiers.Length) return;
+            if (!benching && shot >= Shots.Length) return;
+            int target = TargetTick(CurrentTargetTime);
+            if (warm == 0 && sim.Tick > target) { var t = GameTuning.Current; sim = new MatchSim(GraphicsShots.Seed, t, new ShotMode(t)); }
             if (warm == 0 && sim.Tick < target - 50)
             {
                 // fast-forward without rendering, then warm the interpolation buffer / wake for 50 real frames
@@ -157,7 +210,9 @@ namespace Mottainai.Client
 
         void LateUpdate()
         {
-            if (shot >= Shots.Length || warm < 50) return;
+            if (GraphicsShots.Done || tierIdx >= tiers.Length || warm < 50) return;
+            if (benching) { BenchFrame(); return; }
+            if (shot >= Shots.Length) return;
             var s = Shots[shot];
             var cam = world.cam;
             if (!s.gameplay)
@@ -168,13 +223,68 @@ namespace Mottainai.Client
                 cam.fieldOfView = s.fov;
             }
             GraphicsShotsHooks.BeforeCapture?.Invoke(cam);
-            string path = Path.Combine(GraphicsShots.Dir, $"{GraphicsShots.Prefix}_{s.name}.png");
+            if (gifFrames > 0 && s.name == "05_lake")
+            {
+                // 15 fps frame sequence for the lake GIF (ffmpeg assembles it), 960x540
+                string dir = Path.Combine(GraphicsShots.Dir, $"{Prefix}_gif");
+                Directory.CreateDirectory(dir);
+                if (gifFrame % 4 == 0) Capture(cam, Path.Combine(dir, $"f{gifFrame / 4:000}.png"), 960, 540);
+                if (++gifFrame < gifFrames * 4) return;
+            }
+            string path = Path.Combine(GraphicsShots.Dir, $"{Prefix}_{s.name}.png");
             Capture(cam, path, GraphicsShots.Width, GraphicsShots.Height);
             written.Add(path);
             Debug.Log($"[GFXSHOTS] {path} raft={world.RaftPos} t={sim.Time:F1}s");
             shot++;
             warm = 0;
-            if (shot >= Shots.Length) Finish();
+            SkipFiltered();
+            if (shot >= Shots.Length) AfterShots();
+        }
+
+        void StartBench()
+        {
+            benching = true; warm = 0;
+            frameMs.Clear();
+            benchLeft = Mathf.RoundToInt(GraphicsShots.BenchSeconds * 60f);
+            dcSum = trisSum = setpassSum = texMax = 0; statN = 0;
+            dcRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count");
+            trisRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count");
+            setpassRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count");
+            texRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory, "Texture Memory");
+            lastReal = -1f;
+        }
+
+        void BenchFrame()
+        {
+            var cam = world.cam;
+            if (Application.isBatchMode)
+            {
+                // batchmode draws nothing by itself: render the gameplay camera at 1080p and wait for the GPU
+                if (benchRt == null) benchRt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                if (syncTex == null) syncTex = new Texture2D(1, 1, TextureFormat.RGB24, false);
+                var req = new RenderPipeline.StandardRequest { destination = benchRt };
+                if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req);
+                var prev = RenderTexture.active; RenderTexture.active = benchRt;
+                syncTex.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); syncTex.Apply(false);
+                RenderTexture.active = prev;
+            }
+            float now = Time.realtimeSinceStartup;
+            if (lastReal > 0f) frameMs.Add((now - lastReal) * 1000f);
+            lastReal = now;
+            if (dcRec.Valid && dcRec.LastValue > 0) { dcSum += dcRec.LastValue; trisSum += trisRec.LastValue; setpassSum += setpassRec.LastValue; statN++; }
+            if (texRec.Valid) texMax = System.Math.Max(texMax, texRec.LastValue);
+            if (--benchLeft > 0) return;
+            frameMs.Sort();
+            float avg = 0f; foreach (var v in frameMs) avg += v;
+            avg /= Mathf.Max(1, frameMs.Count);
+            int n1 = Mathf.Max(1, frameMs.Count / 100);
+            float worst1 = 0f; for (int i = frameMs.Count - n1; i < frameMs.Count; i++) worst1 += frameMs[i];
+            worst1 /= n1;
+            int k = Mathf.Max(1, statN);
+            Debug.Log($"[GFXBENCH] tier {GraphicsTier.Current} frames {frameMs.Count} avg {1000f / avg:F1} fps ({avg:F2} ms) 1%low {1000f / worst1:F1} fps draws {dcSum / k} setpass {setpassSum / k} tris {trisSum / k} texMB {texMax / 1048576f:F0} {(Application.isBatchMode ? "batchmode-1080p-sync" : "player")} gpu='{SystemInfo.graphicsDeviceName}'");
+            dcRec.Dispose(); trisRec.Dispose(); setpassRec.Dispose(); texRec.Dispose();
+            benching = false;
+            NextTier();
         }
 
         void Finish()

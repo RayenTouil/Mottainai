@@ -52,7 +52,6 @@ namespace Mottainai.EditorTools
             Set(so, "m_RenderingMode", p => p.intValue = t == 0 ? 0 : 2); // Low Forward, High/Ultra Forward+
             Set(so, "m_DepthPrimingMode", p => p.intValue = 0);
             Set(so, "m_CopyDepthMode", p => p.intValue = 0); // after opaques
-            Set(so, "m_UseNativeRenderPass", p => p.boolValue = true);
             so.ApplyModifiedPropertiesWithoutUndo();
             foreach (var f in data.rendererFeatures) if (f is ScreenSpaceAmbientOcclusion) f.SetActive(false); // enabled per tier in the materials phase
             foreach (var step in FeatureSteps) step(data, t);
