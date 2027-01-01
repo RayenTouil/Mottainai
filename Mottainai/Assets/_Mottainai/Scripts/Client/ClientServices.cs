@@ -82,7 +82,7 @@ namespace Mottainai.Client
         }
     }
 
-    /// Drops URP render scale to 0.8 if FPS < 45 for 3 s.
+    /// Drops URP render scale to 0.8 if FPS < 45 for 3 s. Follows the active graphics tier's URP asset.
     public class PerfGovernor : MonoBehaviour
     {
         float low, fps = 60f;
@@ -93,10 +93,21 @@ namespace Mottainai.Client
 
         void Start()
         {
-            asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            if (asset != null) originalScale = asset.renderScale;
-            if (asset != null) { originalMsaa = asset.msaaSampleCount; asset.msaaSampleCount = Mathf.Min(asset.msaaSampleCount, 2); } // spec: MSAA <= 2x
+            Capture();
+            GraphicsTier.Changed += OnTier;
         }
+
+        void Capture()
+        {
+            asset = GraphicsTier.Pipeline;
+            if (asset == null) return;
+            originalScale = asset.renderScale;
+            originalMsaa = asset.msaaSampleCount;
+            if (Application.isMobilePlatform) asset.msaaSampleCount = Mathf.Min(asset.msaaSampleCount, 2); // spec: MSAA <= 2x on phones
+            if (dropped) asset.renderScale = 0.8f;
+        }
+
+        void OnTier(GfxTier t) { Restore(); Capture(); low = 0f; }
 
         float paceLow;
 
@@ -117,13 +128,14 @@ namespace Mottainai.Client
             {
                 dropped = true;
                 asset.renderScale = 0.8f;
-                asset.msaaSampleCount = 2;
-                Debug.Log("[Perf] FPS < 45 for 3 s -> render scale 0.8");
+                if (Application.isMobilePlatform) asset.msaaSampleCount = Mathf.Min(asset.msaaSampleCount, 2);
+                Debug.Log($"[Perf] FPS < 45 for 3 s -> render scale 0.8 (tier {GraphicsTier.Current})");
             }
         }
 
-        void OnDestroy() { if (asset == null) return; asset.renderScale = originalScale; asset.msaaSampleCount = originalMsaa; }
-        void OnApplicationQuit() => OnDestroy();
+        void Restore() { if (asset == null) return; asset.renderScale = originalScale; asset.msaaSampleCount = originalMsaa; }
+        void OnDestroy() { GraphicsTier.Changed -= OnTier; Restore(); }
+        void OnApplicationQuit() => Restore();
         public bool Dropped => dropped;
     }
 }

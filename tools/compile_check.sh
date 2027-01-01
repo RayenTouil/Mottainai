@@ -5,6 +5,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJ="$ROOT/Mottainai"
 UVER="$(grep -m1 '^m_EditorVersion:' "$PROJ/ProjectSettings/ProjectVersion.txt" | awk '{print $2}' | tr -d '\r')"
 E="${UNITY_DATA:-/c/Program Files/Unity/Hub/Editor/$UVER/Editor/Data}"
+# Unity 6.3: NetCoreRuntime + DotNetSdkRoslyn; Unity 6.6+: DotNetSdk/dotnet.exe + sdk/*/Roslyn/bincore/csc.dll
+DOTNET="$E/NetCoreRuntime/dotnet.exe"; CSC="$E/DotNetSdkRoslyn/csc.dll"
+[ -f "$CSC" ] || { DOTNET="$E/DotNetSdk/dotnet.exe"; CSC="$(ls -d "$E"/DotNetSdk/sdk/*/Roslyn/bincore/csc.dll 2>/dev/null | head -1)"; }
 OUT="$ROOT/Builds/compile_check"; mkdir -p "$OUT"
 RSP="$OUT/refs.rsp"; : > "$RSP"
 echo "-r:\"$(cygpath -w "$E/NetStandard/ref/2.1.0/netstandard.dll")\"" >> "$RSP"
@@ -20,7 +23,7 @@ SRC=$(find "$PROJ/Assets/_Mottainai/Scripts" -name "*.cs" | while read -r f; do 
 status=0
 for target in "UNITY_STANDALONE_WIN;UNITY_STANDALONE;UNITY_EDITOR" "UNITY_ANDROID"; do
   echo "== defines: $target"
-  eval "\"$E/NetCoreRuntime/dotnet.exe\" \"$E/DotNetSdkRoslyn/csc.dll\" -nologo -noconfig -nostdlib -t:library -langversion:9 -nowarn:1701,1702,0649,0414,0169,0067 -unsafe -define:\"$target;UNITY_6000_0_OR_NEWER\" -out:\"$(cygpath -w "$OUT/check.dll")\" @\"$(cygpath -w "$RSP")\" $SRC" | grep -aE "error|warning CS8" | sort -u
+  eval "\"$DOTNET\" \"$CSC\" -nologo -noconfig -nostdlib -t:library -langversion:9 -nowarn:1701,1702,0649,0414,0169,0067 -unsafe -define:\"$target;UNITY_6000_0_OR_NEWER\" -out:\"$(cygpath -w "$OUT/check.dll")\" @\"$(cygpath -w "$RSP")\" $SRC" | grep -aE "error|warning CS8" | sort -u
   [ ${PIPESTATUS[0]} -ne 0 ] && status=1
 done
 [ $status -eq 0 ] && echo "COMPILE OK" || echo "COMPILE FAILED"

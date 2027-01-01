@@ -242,6 +242,8 @@ namespace Mottainai.Client
 
     public class WaterView : MonoBehaviour
     {
+        void OnTier(GfxTier t) { if (mat != null) mat.SetFloat("_Tier", (int)t); }
+        void OnDestroy() => GraphicsTier.Changed -= OnTier;
         Transform waterT, bankL, bankR, sandL, sandR, shadeL, shadeR;
         Material mat;
         readonly List<Transform> trees = new List<Transform>();
@@ -268,6 +270,7 @@ namespace Mottainai.Client
                 mat.SetFloat("_HalfWidth", t.riverWidth * 0.5f);
                 mat.SetFloat("_Tier", ArtV3.Tier);
                 mat.SetTexture("_Caustics", ArtV3.Caustics());
+                GraphicsTier.Changed += OnTier;
             }
             ApplyContent(content);
             float hw = t.riverWidth * 0.5f;

@@ -103,7 +103,9 @@ namespace Mottainai.Client
             l.type = LightType.Directional;
             l.intensity = 1.3f;
             l.color = ArtV3.Hex("#FFF2DC");
-            l.shadows = LightShadows.None; // v3: off on Low (no realtime shadows in this build)
+            sun = l;
+            ApplyTier(GraphicsTier.Current);
+            GraphicsTier.Changed += ApplyTier;
 
             // v3 gradient environment: sky #9ED8FF, equator #CDEBD8, ground #6E8A5A
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
@@ -139,6 +141,16 @@ namespace Mottainai.Client
             fx.transform.SetParent(transform, false);
         }
 
+        Light sun;
+
+        void ApplyTier(GfxTier t)
+        {
+            if (sun == null) return;
+            sun.shadows = t >= GfxTier.High ? LightShadows.Soft : LightShadows.None; // Low: blob + baked shadows only
+        }
+
+        void OnDestroy() => GraphicsTier.Changed -= ApplyTier;
+
         public void ResetWorld()
         {
             FlushFlyers();
@@ -149,6 +161,7 @@ namespace Mottainai.Client
             LatestTick = 0;
             srvTick = 0; lastPredTick = 0; havePred = false; srvRunning = false; localStrokes.Clear(); predErr = Vector3.zero; predErrH = 0f;
             NetPaused = false; resyncPending = false;
+            System.Array.Clear(trailT, 0, TrailLen); // no stale wake after a jump (rematch, shot rig)
         }
 
         // ---------------- snapshot intake ----------------

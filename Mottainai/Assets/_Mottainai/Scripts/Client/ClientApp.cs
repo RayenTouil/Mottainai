@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Mottainai.Client
 {
-    public enum UiScreen { Login, Download, Menu, Lobby, Game, Results, Lab, Team, Leaderboard }
+    public enum UiScreen { Login, Download, Menu, Lobby, Game, Results, Lab, Team, Leaderboard, Settings }
 
     /// Client state machine: Title -> Content Pack -> Menu -> Lobby (room WebSocket) -> Match -> Results.
     public partial class ClientApp : MonoBehaviour
@@ -94,7 +94,9 @@ namespace Mottainai.Client
                 if (cli[i] == "-quitafter" && i + 1 < cli.Length) float.TryParse(cli[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out quitAfter);
             }
 
+            GraphicsTier.Init();
             world = WorldView.Create(null); // live river behind the menus (attract mode)
+            if (GraphicsTier.NeedsProbe) GraphicsTierProbe.Run(gameObject);
             if (VoiceEngine.Enabled) voice = VoiceEngine.Create(net);
             net.OnWelcome += w => { if (voice != null) { voice.MyId = w.playerId; voice.RestoreMic(Toast); } };
             BuildUi();

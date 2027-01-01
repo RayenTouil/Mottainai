@@ -66,7 +66,7 @@ namespace Mottainai.Client
             hudCanvas.GetComponent<GraphicRaycaster>().enabled = false;
             netCanvas = UIKit.Canvas("UI_NetHud", 30);
             netCanvas.GetComponent<GraphicRaycaster>().enabled = false;
-            BuildLogin(); BuildDownload(); BuildMenu(); BuildLobby(); BuildResults(); BuildLab(); BuildHud(); BuildNetHud(); BuildV4(); BuildTeamUi();
+            BuildLogin(); BuildDownload(); BuildMenu(); BuildLobby(); BuildResults(); BuildLab(); BuildHud(); BuildNetHud(); BuildV4(); BuildTeamUi(); BuildSettings();
         }
 
         GameObject Panel(UiScreen s, Color bg)
@@ -106,6 +106,7 @@ namespace Mottainai.Client
             UIKit.HLayout(row, 16, 0);
             UIKit.Size(row, 90);
             UIKit.Button(row, "NETWORK LAB", UIKit.Accent2, () => Show(UiScreen.Lab), 34);
+            UIKit.Button(row, "SETTINGS", UIKit.Muted, OpenSettings, 30);
             forceToggle = UIKit.Button(row, "", UIKit.Muted, () => { forceDownload = !forceDownload; RefreshToggles(); }, 30);
             // hidden debug panel (5 taps on the title): server URL override
             var dbg = UIKit.Rect("Debug", col);
@@ -157,7 +158,58 @@ namespace Mottainai.Client
             UIKit.Size(row2, 90);
             UIKit.Button(row2, "NETWORK LAB", UIKit.Muted, () => Show(UiScreen.Lab), 34);
             UIKit.Button(row2, "RE-DOWNLOAD PACK", UIKit.Muted, () => StartCoroutine(Redownload()), 30);
+            UIKit.Button(row2, "SETTINGS", UIKit.Muted, OpenSettings, 34);
             menuStatus = UIKit.Size(UIKit.Text(col, "", 32, new Color(1f, 0.9f, 0.6f)), 70);
+        }
+
+        // ---------------- settings (graphics v3 tier) ----------------
+        TextMeshProUGUI gfxInfo;
+        readonly Button[] gfxButtons = new Button[4];
+
+        void BuildSettings()
+        {
+            var p = Panel(UiScreen.Settings, new Color(0.04f, 0.16f, 0.2f, 0.6f));
+            var col = Column(p.transform, 1400, 760);
+            UIKit.Size(UIKit.Text(col, "SETTINGS", 80, new Color(0.55f, 0.95f, 0.6f)), 110);
+            UIKit.Size(UIKit.Text(col, "Graphics quality", 46, UIKit.TextLight), 70);
+            var row = UIKit.Rect("GfxRow", col);
+            UIKit.HLayout(row, 16, 0);
+            UIKit.Size(row, 100);
+            string[] labels = { "AUTO", "LOW", "HIGH", "ULTRA" };
+            for (int i = 0; i < 4; i++) { int k = i; gfxButtons[i] = UIKit.Button(row, labels[i], UIKit.Muted, () => PickGfx(k), 40); }
+            gfxInfo = UIKit.Size(UIKit.Text(col, "", 30, new Color(0.8f, 0.95f, 1f)), 170);
+            var back = UIKit.Rect("BackRow", col);
+            UIKit.HLayout(back, 16, 0);
+            UIKit.Size(back, 90);
+            UIKit.Button(back, "BACK", UIKit.Accent2, () => { if (content.Login != null) { Show(UiScreen.Menu); RefreshMenuUi(); } else Show(UiScreen.Login); }, 44);
+            GraphicsTier.Changed += _ => { if (screen == UiScreen.Settings) RefreshSettingsUi(); };
+        }
+
+        void OpenSettings() { Show(UiScreen.Settings); RefreshSettingsUi(); }
+
+        void PickGfx(int k)
+        {
+            if (k == 0) GraphicsTier.SetAuto(this);
+            else
+            {
+                var t = (GfxTier)(k - 1);
+                if (t == GfxTier.Ultra && !GraphicsTier.UltraAllowed) { Toast("ULTRA is for the PC build"); return; }
+                GraphicsTier.SetManual(t);
+            }
+            RefreshSettingsUi();
+        }
+
+        void RefreshSettingsUi()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                bool sel = i == 0 ? !GraphicsTier.Manual : GraphicsTier.Manual && (int)GraphicsTier.Current == i - 1;
+                bool off = i == 3 && !GraphicsTier.UltraAllowed;
+                gfxButtons[i].image.color = sel ? UIKit.Accent : off ? new Color(0.22f, 0.25f, 0.27f) : UIKit.Muted;
+            }
+            gfxInfo.text = $"Now: <b>{GraphicsTier.Label}</b>  {GraphicsTier.ProbeInfo}\n" +
+                           $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsMemorySize} MB, {SystemInfo.graphicsDeviceType})\n" +
+                           "<size=26>LOW = 60 FPS on most phones · HIGH = flagship phones · ULTRA = PC</size>";
         }
 
         void RefreshMenuUi()
