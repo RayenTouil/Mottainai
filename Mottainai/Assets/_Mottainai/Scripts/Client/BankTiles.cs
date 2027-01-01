@@ -92,12 +92,15 @@ namespace Mottainai.Client
 
         static uint Hash(int a, int b, int c, int d) => Noise.Hash(a * 73856093 ^ b * 19349663, c * 83492791 ^ d, 0x9E37u);
 
-        int Edge(int side, int k) => (int)(Hash(seed, side, k, 11) & 1u);
+        /// Edge type of seam k on one bank.
+        public static int Edge(int seed, int side, int k) => (int)(Hash(seed, side, k, 11) & 1u);
+
+        public void Pick(int side, int cell, out int tile, out bool mirror) => Pick(set, seed, side, cell, out tile, out mirror);
 
         /// Tile + z-mirror for a cell: edge types must match at both seams.
-        public void Pick(int side, int cell, out int tile, out bool mirror)
+        public static void Pick(BankTileSet set, int seed, int side, int cell, out int tile, out bool mirror)
         {
-            int e0 = Edge(side, cell), e1 = Edge(side, cell + 1);
+            int e0 = Edge(seed, side, cell), e1 = Edge(seed, side, cell + 1);
             uint h = Hash(seed, side, cell, 29);
             int n = 0;
             for (int t = 0; t < set.tiles.Length; t++)

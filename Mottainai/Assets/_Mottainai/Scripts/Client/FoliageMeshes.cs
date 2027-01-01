@@ -73,14 +73,18 @@ namespace Mottainai.Client
                 k.Cone(new Vector3(0, 1.6f, 0), 1.1f, 2.3f, 6, ArtV3.PineA, 0f, 0.3f, 0.6f, false);
                 k.Cone(new Vector3(0, 3.0f, 0), 0.75f, 2.3f, 6, ArtV3.PineB, 0.5f, 0.5f, 1f, false);
             }
-            else k.Cone(new Vector3(0, 1.0f, 0), 1.05f, 4.3f, 4, Color.Lerp(ArtV3.PineA, ArtV3.PineB, 0.5f), 0.4f, 0.3f, 1f, false);
+            else
+            {
+                k.Prism(Vector3.zero, 0.22f, 0.15f, 1.4f, 3, ArtV3.Bark, 0f, 0f);
+                k.Cone(new Vector3(0, 1.0f, 0), 1.05f, 4.3f, 4, Color.Lerp(ArtV3.PineA, ArtV3.PineB, 0.5f), 0.4f, 0.3f, 1f, false);
+            }
             return k.Build("pine_lod" + lod);
         }
 
         static Mesh Round(int lod)
         {
             var k = new MeshKit();
-            if (lod < 2) k.Prism(Vector3.zero, 0.2f, 0.14f, 2.6f, lod == 0 ? 6 : 4, ArtV3.Bark, 0f, 0.2f);
+            k.Prism(Vector3.zero, lod == 2 ? 0.24f : 0.2f, 0.14f, 2.6f, lod == 0 ? 6 : lod == 1 ? 4 : 3, ArtV3.Bark, 0f, 0.2f); // LOD2 keeps a trunk: no floating crowns
             k.Blob(new Vector3(0, 3.1f, 0), new Vector3(1.45f, 1.25f, 1.45f), lod == 0 ? 1 : 0, 11, 0.18f, ArtV3.TreeRound, 0.8f);
             if (lod == 0) k.Blob(new Vector3(0.75f, 2.5f, 0.45f), new Vector3(0.85f, 0.72f, 0.85f), 1, 23, 0.18f, ArtV3.GrassDark, 0.6f);
             return k.Build("round_lod" + lod);

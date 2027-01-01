@@ -28,7 +28,10 @@ namespace Mottainai.EditorTools
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AssetPath));
             var set = AssetDatabase.LoadAssetAtPath<BankTileSet>(AssetPath);
             if (set == null) { set = ScriptableObject.CreateInstance<BankTileSet>(); AssetDatabase.CreateAsset(set, AssetPath); }
-            foreach (var o in AssetDatabase.LoadAllAssetRepresentationsAtPath(AssetPath)) if (o is Mesh) Object.DestroyImmediate(o, true);
+            // reuse mesh sub-assets by name: an identical re-bake keeps the file (and its LFS object) unchanged
+            var old = new Dictionary<string, Mesh>();
+            foreach (var o in AssetDatabase.LoadAllAssetRepresentationsAtPath(AssetPath)) if (o is Mesh om) old[om.name] = om;
+            var used = new HashSet<string>();
             set.length = L; set.u = us; set.rows = Rows;
             set.tiles = new BankTileSet.Tile[tileCount];
             long verts = 0, tris = 0;
@@ -41,20 +44,97 @@ namespace Mottainai.EditorTools
 
                 var tile = new BankTileSet.Tile { edgeStart = Edges[t, 0], edgeEnd = Edges[t, 1], heights = new float[nu * Rows] };
                 for (int i = 0; i < s.Length; i++) tile.heights[i] = s[i].h;
-                tile.lod0 = BuildMesh(s, us, t, 0); tile.lod1 = BuildMesh(s, us, t, 1); tile.lod2 = BuildMesh(s, us, t, 2);
-                foreach (var m in new[] { tile.lod0, tile.lod1, tile.lod2 })
+                var lods = new Mesh[3];
+                for (int l = 0; l < 3; l++)
                 {
+                    string name = $"bankTile{t}_lod{l}";
+                    bool reuse = old.TryGetValue(name, out var m);
+                    if (!reuse) m = new Mesh { name = name };
+                    BuildMesh(m, s, us, l);
                     MeshUtility.SetMeshCompression(m, ModelImporterMeshCompression.Medium);
-                    AssetDatabase.AddObjectToAsset(m, set);
+                    if (!reuse) AssetDatabase.AddObjectToAsset(m, set);
+                    used.Add(name);
+                    lods[l] = m;
                 }
+                tile.lod0 = lods[0]; tile.lod1 = lods[1]; tile.lod2 = lods[2];
                 verts += tile.lod0.vertexCount; tris += tile.lod0.triangles.Length / 3;
                 tile.scatter = Scatter(t, s, us);
                 set.tiles[t] = tile;
             }
+            foreach (var kv in old) if (!used.Contains(kv.Key)) Object.DestroyImmediate(kv.Value, true);
             EditorUtility.SetDirty(set);
             AssetDatabase.SaveAssets();
             AssetDatabase.ImportAsset(AssetPath);
             Debug.Log($"[BANKTILES] {tileCount} tiles {L} m x {U1 - U0:F0} m, LOD0 {verts / tileCount} verts / {tris / tileCount} tris per tile, scatter {System.Linq.Enumerable.Sum(set.tiles, x => x.scatter.Length)} points, {sw.ElapsedMilliseconds} ms -> {AssetPath}");
+        }
+
+        /// Phase 2 QA: seam continuity for every pair that can meet, river lane kept clear, runtime picker consistency,
+        /// deterministic re-bake. Batch: -executeMethod Mottainai.EditorTools.BankTileBaker.Validate -quit (exit 1 on failure).
+        public static void Validate()
+        {
+            var set = AssetDatabase.LoadAssetAtPath<BankTileSet>(AssetPath);
+            bool ok = set != null;
+            if (!ok) { Debug.LogError("[BANKTILES] QA FAIL: asset missing"); EditorApplication.Exit(1); return; }
+            int nu = set.u.Length, last = set.rows - 1;
+            // world-order edge rows of a tile: mirrored tiles swap start/end
+            float H(int t, bool mirror, bool end, int i) => set.tiles[t].heights[((end ^ mirror) ? last : 0) * nu + i];
+            float maxDh = 0f, minDot = 1f; int pairs = 0;
+            var seamKinks = new List<float>(); var innerKinks = new List<float>();
+            float Kink(float before, float after) => 1f - Vector3.Dot(new Vector3(0f, 1f, -before).normalized, new Vector3(0f, 1f, -after).normalized);
+            // LOD0 vertex normal at a seam vertex, world order (mirror flips z)
+            Vector3 N(int t, bool mirror, bool end, int i) { var n = set.tiles[t].lod0.normals[((end ^ mirror) ? last : 0) * nu + i]; if (mirror) n.z = -n.z; return n; }
+            for (int a = 0; a < set.tiles.Length; a++)
+            {
+                var hs = set.tiles[a].heights;
+                for (int j = 1; j < last; j++) for (int i = 0; i < nu; i++) innerKinks.Add(Kink(hs[j * nu + i] - hs[(j - 1) * nu + i], hs[(j + 1) * nu + i] - hs[j * nu + i]));
+                for (int b = 0; b < set.tiles.Length; b++)
+                    for (int m = 0; m < 4; m++)
+                    {
+                        bool ma = (m & 1) != 0, mb = (m & 2) != 0;
+                        var A = set.tiles[a]; var B = set.tiles[b];
+                        int aEnd = ma ? A.edgeStart : A.edgeEnd, bStart = mb ? B.edgeEnd : B.edgeStart;
+                        if (aEnd != bStart) continue;
+                        pairs++;
+                        for (int i = 0; i < nu; i++)
+                        {
+                            maxDh = Mathf.Max(maxDh, Mathf.Abs(H(a, ma, true, i) - H(b, mb, false, i)));
+                            minDot = Mathf.Min(minDot, Vector3.Dot(N(a, ma, true, i), N(b, mb, false, i)));
+                            float sa = H(a, ma, true, i) - set.tiles[a].heights[(ma ? 1 : last - 1) * nu + i];
+                            float sb = set.tiles[b].heights[(mb ? last - 1 : 1) * nu + i] - H(b, mb, false, i);
+                            seamKinks.Add(Kink(sa, sb));
+                        }
+                    }
+            }
+            seamKinks.Sort(); innerKinks.Sort();
+            float seamP99 = seamKinks[(int)(seamKinks.Count * 0.99f)], innerP99 = innerKinks[(int)(innerKinks.Count * 0.99f)];
+            bool seamOk = maxDh < 1e-4f && minDot > 0.99f && seamP99 <= innerP99 * 1.5f;
+            // river lane: everything at u < 0 (inside the 24 m river) stays under the water surface
+            float laneMax = float.MinValue;
+            foreach (var t in set.tiles) for (int j = 0; j < set.rows; j++) for (int i = 0; i < nu && set.u[i] < 0f; i++) laneMax = Mathf.Max(laneMax, t.heights[j * nu + i]);
+            int badScatter = 0;
+            foreach (var t in set.tiles) foreach (var p in t.scatter) { var k = (Flora)(int)p.w; if (p.x < -0.2f || ((k == Flora.Pine || k == Flora.Round) && p.x < 5f)) badScatter++; }
+            bool laneOk = laneMax < -0.2f && badScatter == 0;
+            // runtime picker: neighbouring cells always share the seam edge type
+            int pickBad = 0, picks = 0;
+            for (int seed = 1; seed <= 40; seed++)
+                for (int side = 0; side < 2; side++)
+                    for (int c = -20; c < 60; c++)
+                    {
+                        BankTiles.Pick(set, seed * 7919, side, c, out int t0, out bool m0);
+                        BankTiles.Pick(set, seed * 7919, side, c + 1, out int t1, out bool m1);
+                        int end0 = m0 ? set.tiles[t0].edgeStart : set.tiles[t0].edgeEnd, start1 = m1 ? set.tiles[t1].edgeEnd : set.tiles[t1].edgeStart;
+                        picks++; if (end0 != start1) pickBad++;
+                    }
+            // deterministic bake: same heights and scatter again
+            var h0 = new List<float[]>(); var s0 = new List<Vector4[]>();
+            foreach (var t in set.tiles) { h0.Add((float[])t.heights.Clone()); s0.Add((Vector4[])t.scatter.Clone()); }
+            Generate();
+            set = AssetDatabase.LoadAssetAtPath<BankTileSet>(AssetPath);
+            bool same = set.tiles.Length == h0.Count;
+            for (int t = 0; same && t < h0.Count; t++) same = System.Linq.Enumerable.SequenceEqual(h0[t], set.tiles[t].heights) && System.Linq.Enumerable.SequenceEqual(s0[t], set.tiles[t].scatter);
+            ok = seamOk && laneOk && pickBad == 0 && same;
+            Debug.Log($"[BANKTILES] QA seams {pairs} pairs max dh {maxDh:E1} m, vertex normal min dot {minDot:F4}, crease p99 seam {seamP99:F4} vs inside {innerP99:F4} -> {(seamOk ? "PASS" : "FAIL")}; river lane max h {laneMax:F2} m, bad scatter {badScatter} -> {(laneOk ? "PASS" : "FAIL")}; picker {pickBad}/{picks} mismatched seams -> {(pickBad == 0 ? "PASS" : "FAIL")}; re-bake identical -> {(same ? "PASS" : "FAIL")}");
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
         }
 
         /// Cross-section samples: dense on the bank face, coarse on the valley walls.
@@ -175,7 +255,7 @@ namespace Mottainai.EditorTools
             return cols;
         }
 
-        static Mesh BuildMesh(Sample[] s, float[] us, int tile, int lod)
+        static void BuildMesh(Mesh m, Sample[] s, float[] us, int lod)
         {
             int nu = us.Length, rowStep = 1 << lod;
             var cols = LodColumns(nu, lod);
@@ -214,7 +294,7 @@ namespace Mottainai.EditorTools
                 idx.Add((ushort)(last + c + 1)); idx.Add((ushort)(last + c)); idx.Add((ushort)(s1 + c));
                 idx.Add((ushort)(last + c + 1)); idx.Add((ushort)(s1 + c)); idx.Add((ushort)(s1 + c + 1));
             }
-            var m = new Mesh { name = $"bankTile{tile}_lod{lod}" };
+            m.Clear();
             m.SetVertexBufferParams(v.Count,
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
@@ -226,7 +306,6 @@ namespace Mottainai.EditorTools
             m.SetIndexBufferData(idx, 0, 0, idx.Count);
             m.SetSubMesh(0, new SubMeshDescriptor(0, idx.Count), MeshUpdateFlags.DontRecalculateBounds);
             m.RecalculateBounds();
-            return m;
         }
 
         // ---------------- baked scatter ----------------
