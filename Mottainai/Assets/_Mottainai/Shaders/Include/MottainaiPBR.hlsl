@@ -7,6 +7,7 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Assets/_Mottainai/Shaders/Include/MottainaiAtmosphere.hlsl"
 
 TEXTURE2D_ARRAY(_MN_KitAlbedo); SAMPLER(sampler_MN_KitAlbedo);
 TEXTURE2D_ARRAY(_MN_KitNormal);
@@ -160,7 +161,7 @@ float3 MN_Extra(Light light, float3 n, float3 v, MNSurf s)
     return c * light.color * atten;
 }
 
-InputData MN_Input(float3 positionWS, float4 positionCS, float3 normalWS, float fog)
+InputData MN_Input(float3 positionWS, float4 positionCS, float3 normalWS, float4 atm)
 {
     InputData d = (InputData)0;
     d.positionWS = positionWS;
@@ -168,14 +169,14 @@ InputData MN_Input(float3 positionWS, float4 positionCS, float3 normalWS, float 
     d.normalWS = normalize(normalWS);
     d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(positionWS);
     d.shadowCoord = TransformWorldToShadowCoord(positionWS);
-    d.fogCoord = fog;
+    d.fogCoord = 0;
     d.bakedGI = SampleSH(d.normalWS);
     d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(positionCS);
     d.shadowMask = half4(1, 1, 1, 1);
     return d;
 }
 
-half4 MN_Shade(InputData d, MNSurf s, float3 emission)
+half4 MN_Shade(InputData d, MNSurf s, float4 atm, float3 emission)
 {
     SurfaceData sd = (SurfaceData)0;
     sd.albedo = s.albedo;
@@ -188,7 +189,7 @@ half4 MN_Shade(InputData d, MNSurf s, float3 emission)
     half4 c = UniversalFragmentPBR(d, sd);
     Light l = GetMainLight(d.shadowCoord, d.positionWS, d.shadowMask);
     c.rgb += MN_Extra(l, d.normalWS, d.viewDirectionWS, s) * s.occlusion;
-    c.rgb = MixFog(c.rgb, d.fogCoord);
+    c.rgb = MN_ApplyAtmos(c.rgb, atm);
     c.a = 1;
     return c;
 }

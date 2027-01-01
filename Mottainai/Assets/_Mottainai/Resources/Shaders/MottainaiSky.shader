@@ -1,13 +1,7 @@
 Shader "Mottainai/Sky"
 {
-    Properties
-    {
-        _Zenith ("Zenith", Color) = (0.22, 0.52, 0.9, 1)
-        _Horizon ("Horizon", Color) = (0.72, 0.88, 0.98, 1)
-        _SunColor ("Sun", Color) = (1, 0.95, 0.8, 1)
-        _SunDir ("Sun Dir", Vector) = (-0.4, 0.55, 0.7, 0)
-        _CloudColor ("Clouds", Color) = (1, 1, 1, 1)
-    }
+    // gfx v3 phase 5: CC0 evening HDRI dome (SkyBaker) + analytic sun disc + Rayleigh/Mie haze blended over the horizon.
+    Properties { }
     SubShader
     {
         Tags { "RenderType"="Background" "Queue"="Background" "RenderPipeline"="UniversalPipeline" "PreviewType"="Skybox" }
@@ -21,10 +15,7 @@ Shader "Mottainai/Sky"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _Zenith, _Horizon, _SunColor, _SunDir, _CloudColor;
-            CBUFFER_END
+            #include "Assets/_Mottainai/Shaders/Include/MottainaiAtmosphere.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -32,30 +23,23 @@ Shader "Mottainai/Sky"
             Varyings vert (Attributes i)
             {
                 Varyings o;
-                float3 wp = TransformObjectToWorld(i.positionOS.xyz);
-                o.positionCS = TransformWorldToHClip(wp);
+                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(i.positionOS.xyz));
                 o.dir = i.positionOS.xyz;
                 return o;
             }
 
-            TEXTURE2D(_MottainaiNoise); SAMPLER(sampler_MottainaiNoise);
-
             half4 frag (Varyings i) : SV_Target
             {
                 float3 d = normalize(i.dir);
-                float h = saturate(d.y);
-                float3 col = lerp(_Horizon.rgb, _Zenith.rgb, pow(h, 0.55));
-                float3 sd = normalize(_SunDir.xyz);
-                float s = saturate(dot(d, sd));
-                col += _SunColor.rgb * pow(s, 12) * 0.15; // v3: no sun disk
-                if (d.y > 0.02)
-                {
-                    float2 uv = d.xz / (d.y + 0.15) * 0.22 + float2(_Time.y * 0.0015, _Time.y * 0.003);
-                    float c = SAMPLE_TEXTURE2D(_MottainaiNoise, sampler_MottainaiNoise, uv).r * 0.65 + SAMPLE_TEXTURE2D(_MottainaiNoise, sampler_MottainaiNoise, uv * 2.3 + 0.37).r * 0.35;
-                    c = smoothstep(0.5, 0.78, c);
-                    col = lerp(col, _CloudColor.rgb * (0.9 + 0.1 * s), c * saturate(d.y * 4) * 0.85);
-                }
-                col = lerp(col, _Horizon.rgb * 1.02, saturate(1 - d.y * 8) * 0.6);
+                float3 col = d.y >= 0.0 ? MN_SkyLod(d, 0.0)
+                                        : MN_SkyLod(normalize(float3(d.x, 0.01, d.z)), 3.0) * lerp(1.0, 0.8, saturate(-d.y * 4.0));
+                // Rayleigh (1 + mu^2) brightening + Mie glow of the haze layer, strongest at the horizon
+                float mu = dot(d, _MN_SunDirW.xyz);
+                float haze = exp(-max(d.y, 0.0) * 14.0) * _MN_SkyRot.w;
+                col = lerp(col, MN_Inscatter(d) * (0.94 + 0.06 * (1.0 + mu * mu)), haze);
+                // sun disc (removed from the HDRI by the baker) + corona; HDR tiers bloom it, Low clips to white
+                float disc = smoothstep(_MN_SunDirW.w - 0.00003, _MN_SunDirW.w + 0.00002, mu);
+                col += _MN_SunColW.rgb * (disc * 8.0 + pow(saturate(mu), 900.0) * 0.5 + pow(saturate(mu), 60.0) * 0.08);
                 return half4(col, 1);
             }
             ENDHLSL

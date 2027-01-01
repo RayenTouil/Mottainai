@@ -132,6 +132,7 @@ namespace Mottainai.Client
                 skyMat.SetColor("_Zenith", zenith);
                 sky = VisualFactory.Part(transform, VisualFactory.Sphere, skyMat, Vector3.zero, Vector3.one * 250f, default, "SkyDome").transform;
             }
+            SkyProfile.Apply(sun, cam); // gfx v3 phase 5: CC0 evening HDRI sun, SH ambient + ground bounce, reflection, atmosphere
             postFx = PostFx.Create(transform, cam);
             highlight = VisualFactory.Part(transform, VisualFactory.Cylinder, VisualFactory.Transparent(new Color(1f, 0.95f, 0.3f, 0.55f), 1.5f), Vector3.zero, new Vector3(1.4f, 0.02f, 1.4f), default, "AimHighlight").transform;
             highlight.gameObject.SetActive(false);

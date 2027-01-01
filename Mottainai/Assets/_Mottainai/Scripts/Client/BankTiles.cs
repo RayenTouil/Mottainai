@@ -69,7 +69,7 @@ namespace Mottainai.Client
                     var r = c.AddComponent<MeshRenderer>();
                     r.sharedMaterial = terrain;
                     r.shadowCastingMode = ShadowCastingMode.Off;
-                    r.receiveShadows = false;
+                    r.receiveShadows = true; // phase 5: forest shadows on the banks (High/Ultra realtime; Low uses the baked tile light)
                     r.lightProbeUsage = LightProbeUsage.Off;
                     r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                     lods[l] = new LOD(l == 0 ? 0.3f : l == 1 ? 0.1f : 0.0001f, new Renderer[] { r });
@@ -92,6 +92,7 @@ namespace Mottainai.Client
                 b.Radius = FoliageMeshes.Radius((Flora)k);
                 b.Static = true;
                 b.NoReflection = (Flora)k == Flora.Grass || (Flora)k == Flora.Reed; // tiny in the mirror, a third of the instances
+                if ((Flora)k != Flora.Grass && (Flora)k != Flora.Reed) b.Shadows = UnityEngine.Rendering.ShadowCastingMode.On; // trees/bushes/rocks shade banks + water
                 flora[k] = b;
             }
         }

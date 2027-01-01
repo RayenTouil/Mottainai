@@ -37,7 +37,7 @@ Shader "Mottainai/Toon"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP // Forward+ (High/Ultra): sky reflection + lights come from the cluster path
             #pragma multi_compile_instancing
-            #pragma multi_compile_fog
+            // fog: MottainaiAtmosphere (per-vertex inscatter), no Unity fog variants
             #include "Assets/_Mottainai/Shaders/Include/MottainaiPBR.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -50,7 +50,7 @@ Shader "Mottainai/Toon"
                 float3 posS : TEXCOORD1;
                 float3 nS : TEXCOORD2;
                 float2 uv : TEXCOORD3;
-                float fog : TEXCOORD4;
+                float4 fog : TEXCOORD4;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -65,7 +65,7 @@ Shader "Mottainai/Toon"
                 o.posS = i.positionOS.xyz * scale;
                 o.nS = i.normalOS / scale;
                 o.uv = TRANSFORM_TEX(i.uv, _BaseMap);
-                o.fog = ComputeFogFactor(o.positionCS.z);
+                o.fog = MN_AtmosVS(o.positionWS);
                 return o;
             }
 
@@ -78,7 +78,7 @@ Shader "Mottainai/Toon"
                 MNSurf s = MN_EvalSurface((int)_Surface, palette, i.posS, dpx, dpy, nS, i.positionWS.y);
                 float3 nW = MN_ScaledToWorldNormal(s.normal, MN_ObjectScale());
                 InputData d = MN_Input(i.positionWS, i.positionCS, nW, i.fog);
-                return MN_Shade(d, s, palette * _Emission);
+                return MN_Shade(d, s, i.fog, palette * _Emission);
             }
             ENDHLSL
         }

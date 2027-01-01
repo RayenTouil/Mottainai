@@ -40,9 +40,10 @@ Shader "Mottainai/Water"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile_fog
+            // fog: MottainaiAtmosphere (per-vertex inscatter), no Unity fog variants
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Assets/_Mottainai/Shaders/Include/MottainaiAtmosphere.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Assets/_Mottainai/Shaders/Include/MottainaiWater.hlsl"
@@ -70,7 +71,7 @@ Shader "Mottainai/Water"
                 float4 rest : TEXCOORD1;      // rest xz (widened world), unwidened x, crest 0..1
                 float4 normalJac : TEXCOORD2; // vertex Gerstner normal, jacobian
                 float4 screenPos : TEXCOORD3;
-                float fog : TEXCOORD4;
+                float4 fog : TEXCOORD4;
             };
 
             Varyings vert (Attributes i)
@@ -88,7 +89,7 @@ Shader "Mottainai/Water"
                 o.normalJac = float4(n, jac);
                 o.positionCS = TransformWorldToHClip(wp);
                 o.screenPos = ComputeScreenPos(o.positionCS);
-                o.fog = ComputeFogFactor(o.positionCS.z);
+                o.fog = MN_AtmosVS(o.positionWS);
                 return o;
             }
 
@@ -251,7 +252,7 @@ Shader "Mottainai/Water"
                 col = lerp(col, _RaftRefl.rgb * tint, fx.a * lakeF * 0.55);             // fake raft reflection
             #endif
                 col = lerp(col, foamC, foam);
-                col = MixFog(col, i.fog);
+                col = MN_ApplyAtmos(col, i.fog);
             #if defined(MN_WATER_LOW)
                 return half4(col, max(alpha, max(refl, foam)));
             #else

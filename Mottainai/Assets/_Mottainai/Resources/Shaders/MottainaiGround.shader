@@ -19,9 +19,10 @@ Shader "Mottainai/Ground"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile_fog
+            // fog: MottainaiAtmosphere (per-vertex inscatter), no Unity fog variants
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Assets/_Mottainai/Shaders/Include/MottainaiAtmosphere.hlsl"
 
             TEXTURE2D(_MottainaiNoise); SAMPLER(sampler_MottainaiNoise);
             CBUFFER_START(UnityPerMaterial)
@@ -30,7 +31,7 @@ Shader "Mottainai/Ground"
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float fog : TEXCOORD2; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 fog : TEXCOORD2; };
 
             Varyings vert (Attributes i)
             {
@@ -39,7 +40,7 @@ Shader "Mottainai/Ground"
                 o.positionWS = wp;
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.positionCS = TransformWorldToHClip(wp);
-                o.fog = ComputeFogFactor(o.positionCS.z);
+                o.fog = MN_AtmosVS(o.positionWS);
                 return o;
             }
 
@@ -71,7 +72,7 @@ Shader "Mottainai/Ground"
                 Light l = GetMainLight();
                 float toon = smoothstep(-0.05, 0.2, dot(n, l.direction)) * 0.5 + 0.5;
                 col = col * (toon * l.color * 0.92 + SampleSH(n) * 0.38);
-                col = MixFog(col, i.fog);
+                col = MN_ApplyAtmos(col, i.fog);
                 return half4(col, 1);
             }
             ENDHLSL

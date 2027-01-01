@@ -39,7 +39,7 @@ Shader "Mottainai/Terrain"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP // Forward+ (High/Ultra): sky reflection + lights come from the cluster path
             #pragma multi_compile _ LOD_FADE_CROSSFADE
-            #pragma multi_compile_fog
+            // fog: MottainaiAtmosphere (per-vertex inscatter), no Unity fog variants
             #include "Assets/_Mottainai/Shaders/Include/MottainaiPBR.hlsl"
             #if defined(LOD_FADE_CROSSFADE)
                 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
@@ -54,7 +54,7 @@ Shader "Mottainai/Terrain"
             TEXTURE2D(_MottainaiNoise); SAMPLER(sampler_MottainaiNoise);
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; half4 color : TEXCOORD2; float fog : TEXCOORD3; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; half4 color : TEXCOORD2; float4 fog : TEXCOORD3; };
 
             Varyings vert (Attributes i)
             {
@@ -64,7 +64,7 @@ Shader "Mottainai/Terrain"
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.positionWS = wp;
                 o.color = i.color;
-                o.fog = ComputeFogFactor(o.positionCS.z);
+                o.fog = MN_AtmosVS(o.positionWS);
                 return o;
             }
 
@@ -152,7 +152,7 @@ Shader "Mottainai/Terrain"
                 s.occlusion *= lerp(0.5, 1.0, i.color.r);
 
                 InputData d = MN_Input(p, i.positionCS, s.normal, i.fog);
-                return MN_Shade(d, s, 0);
+                return MN_Shade(d, s, i.fog, 0);
             }
             ENDHLSL
         }

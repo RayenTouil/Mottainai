@@ -11,6 +11,7 @@ namespace Mottainai.EditorTools
     {
         const string Root = "Assets/_Mottainai/Resources/Textures/PBR/";
         public const string WaterRoot = "Assets/_Mottainai/Resources/Textures/Water/";
+        public const string SkyRoot = "Assets/_Mottainai/Resources/Textures/Sky/";
 
         public override uint GetVersion() => 1; // unchanged: the water rule only touches new files (no PBR re-import)
 
@@ -18,6 +19,7 @@ namespace Mottainai.EditorTools
         {
             string path = assetPath.Replace('\\', '/');
             if (path.StartsWith(WaterRoot) && assetImporter is TextureImporter wi) { Water(wi, Path.GetFileNameWithoutExtension(path)); return; }
+            if (path.StartsWith(SkyRoot) && assetImporter is TextureImporter si) { Sky(si); return; }
             if (!path.StartsWith(Root) || !(assetImporter is TextureImporter ti)) return;
             string name = Path.GetFileNameWithoutExtension(path);
             bool terrain = name.StartsWith("terrain_");
@@ -57,6 +59,26 @@ namespace Mottainai.EditorTools
         }
 
         /// gfx v3 phase 4: water detail normals (RG) and foam (R lace, G streak noise, B bubbles), 512 px tiles, all linear.
+        /// HDR evening sky (equirect EXR, linear): 2K BC6H on PC, 1K RGB9E5 on Android (no ASTC-HDR dependency). Mips feed the fog colour.
+        static void Sky(TextureImporter ti)
+        {
+            ti.textureType = TextureImporterType.Default;
+            ti.textureShape = TextureImporterShape.Texture2D;
+            ti.sRGBTexture = false;
+            ti.alphaSource = TextureImporterAlphaSource.None;
+            ti.mipmapEnabled = true;
+            ti.mipmapFilter = TextureImporterMipFilter.BoxFilter;
+            ti.isReadable = false;
+            ti.wrapModeU = TextureWrapMode.Repeat;
+            ti.wrapModeV = TextureWrapMode.Clamp;
+            ti.filterMode = FilterMode.Trilinear;
+            ti.anisoLevel = 1;
+            ti.maxTextureSize = 2048;
+            ti.textureCompression = TextureImporterCompression.Compressed;
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 2048, format = TextureImporterFormat.BC6H });
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 1024, format = TextureImporterFormat.RGB9E5 });
+        }
+
         static void Water(TextureImporter ti, string name)
         {
             bool normal = name.Contains("detail");
