@@ -29,7 +29,7 @@ namespace Mottainai.Client
             var data = cam.GetUniversalAdditionalCameraData();
             data.renderPostProcessing = true;
             data.antialiasing = AntialiasingMode.None; // MSAA from the URP asset
-            data.renderShadows = false;
+            camData = data;
 
             volume = gameObject.AddComponent<Volume>();
             volume.isGlobal = true;
@@ -59,9 +59,19 @@ namespace Mottainai.Client
             var tonemap = profile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.Neutral);
 
-            // low-memory devices: lighter bloom
-
+            ApplyTier(GraphicsTier.Current);
+            GraphicsTier.Changed += ApplyTier;
         }
+
+        UniversalAdditionalCameraData camData;
+
+        void ApplyTier(GfxTier t)
+        {
+            if (camData != null) camData.renderShadows = t >= GfxTier.High;
+            if (bloom != null) bloom.active = t >= GfxTier.High;
+        }
+
+        void OnDestroy() => GraphicsTier.Changed -= ApplyTier;
 
         public void Hit() => hitPulse = 1f;
         public void Sync() => syncPulse = 1f;

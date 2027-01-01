@@ -98,6 +98,8 @@ namespace Mottainai.Client
             startReal = Time.realtimeSinceStartup;
             Time.captureDeltaTime = 1f / 60f; // deterministic game time, independent of render speed
             Application.targetFrameRate = -1;
+            GraphicsTier.Init();
+            GraphicsTier.ApplyByName(GraphicsShots.Tier);
             GraphicsShotsHooks.BeforeWorld?.Invoke(GraphicsShots.Tier);
             world = WorldView.Create(null);
             world.Attract = false;

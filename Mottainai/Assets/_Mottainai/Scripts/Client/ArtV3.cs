@@ -5,7 +5,7 @@ namespace Mottainai.Client
     /// ART_DIRECTION_v3 palette tokens + quality tier (0 Low default, 1 Medium, 2 High). Visual only.
     public static class ArtV3
     {
-        public static int Tier => PlayerPrefs.GetInt("artTier", 0);
+        public static int Tier => (int)GraphicsTier.Current; // graphics v3: 0 Low, 1 High, 2 Ultra
 
         public static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
 

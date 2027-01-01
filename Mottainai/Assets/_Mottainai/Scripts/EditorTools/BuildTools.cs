@@ -131,32 +131,7 @@ namespace Mottainai.EditorTools
             AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<DesignTokens>(), path);
         }
 
-        static void ConfigureUrp()
-        {
-            var rp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(MobileRp);
-            if (rp == null) { Debug.LogWarning("[BuildTools] Mobile URP asset missing"); return; }
-            var so = new SerializedObject(rp);
-            void Set(string name, Action<SerializedProperty> f) { var p = so.FindProperty(name); if (p != null) f(p); }
-            Set("m_MSAA", p => p.intValue = 2);
-            Set("m_RenderScale", p => p.floatValue = 1f);
-            Set("m_SupportsHDR", p => p.boolValue = false);
-            Set("m_MainLightShadowsSupported", p => p.boolValue = false);
-            Set("m_AdditionalLightShadowsSupported", p => p.boolValue = false);
-            Set("m_ShadowDistance", p => p.floatValue = 0f);
-            Set("m_UseSRPBatcher", p => p.boolValue = true);
-            so.ApplyModifiedPropertiesWithoutUndo();
-            GraphicsSettings.defaultRenderPipeline = rp;
-            int current = QualitySettings.GetQualityLevel();
-            for (int i = 0; i < QualitySettings.names.Length; i++)
-            {
-                QualitySettings.SetQualityLevel(i, false);
-                QualitySettings.renderPipeline = rp;
-                QualitySettings.vSyncCount = 0;
-                QualitySettings.shadows = UnityEngine.ShadowQuality.Disable;
-            }
-            QualitySettings.SetQualityLevel(current, false);
-            EditorUtility.SetDirty(rp);
-        }
+        static void ConfigureUrp() => GraphicsTiersSetup.Apply(); // graphics v3: Low / High / Ultra URP assets + quality levels
 
         static void ConfigurePlayer()
         {
