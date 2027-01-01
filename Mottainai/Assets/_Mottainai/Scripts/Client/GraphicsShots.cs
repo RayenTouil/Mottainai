@@ -17,6 +17,7 @@ namespace Mottainai.Client
         public static string Dir = "", Prefix = "after", Tier = "", Only = "";
         public static int Seed = 4242, Width = 1920, Height = 1080;
         public static float GifSeconds, BenchSeconds, BenchAt = 20f;
+        public static int MsaaOverride; // diagnostics (-gfxmsaa)
         public static bool ShotsOff;
 
         public static bool TryStart()
@@ -469,7 +470,6 @@ namespace Mottainai.Client
             if (!Application.isEditor) Application.Quit(0);
         }
 
-        public static int MsaaOverride;
         public static void Capture(Camera cam, string path, int w, int h)
         {
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);

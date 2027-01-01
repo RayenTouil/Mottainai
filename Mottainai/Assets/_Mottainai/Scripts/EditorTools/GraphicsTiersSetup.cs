@@ -130,7 +130,7 @@ namespace Mottainai.EditorTools
             Set(so, "m_Cascade4Split", p => p.vector3Value = new Vector3(0.067f, 0.2f, 0.467f));
             Set(so, "m_CascadeBorder", p => p.floatValue = 0.2f);
             Set(so, "m_SoftShadowsSupported", p => p.boolValue = t >= 1);
-            Set(so, "m_SoftShadowQuality", p => p.intValue = t == 2 ? 3 : 1);
+            Set(so, "m_SoftShadowQuality", p => p.intValue = t == 2 ? 2 : 1);
             Set(so, "m_AdditionalLightsRenderingMode", p => p.intValue = 1);
             Set(so, "m_AdditionalLightShadowsSupported", p => p.boolValue = false);
             Set(so, "m_UseSRPBatcher", p => p.boolValue = true);

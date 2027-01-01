@@ -48,7 +48,7 @@ namespace Mottainai.Client
             static readonly int TexId = Shader.PropertyToID("_MN_ShaftTex"), ShaftId = Shader.PropertyToID("_MN_Shaft"), ShaftBId = Shader.PropertyToID("_MN_ShaftB"),
                 ScaleBiasId = Shader.PropertyToID("_BlitScaleBias"), TexelId = Shader.PropertyToID("_MN_ShaftTex_TexelSize");
             // volumetric: density (1/m), height falloff, max distance, intensity; HG g, steps
-            const float VolDensity = 0.026f, VolFalloff = 1f / 22f, VolMaxDist = 90f, VolG = 0.55f, VolSteps = 16f;
+            const float VolDensity = 0.026f, VolFalloff = 1f / 22f, VolMaxDist = 90f, VolG = 0.55f, VolSteps = 12f;
             const float ScreenIntensity = 0.32f;
 
             class PassData

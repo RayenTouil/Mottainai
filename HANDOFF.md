@@ -7,11 +7,13 @@ Deployed URL: https://mottainai.mottainai-server.workers.dev  (server untouched 
 - Phase 3 done: CC0 PBR texture arrays (`tools/fetch_textures.sh`, Low 1K / High-Ultra 2K), PBR Toon/Foliage/Terrain shaders (wetness, SSS, wrap fill), surface presets (`MaterialLibrary`), SSAO High/Ultra. QA `MaterialsQA.Validate` all pass. Bench: Low 166 / High 129 / Ultra 105 FPS, Low 139 draws / 106k tris.
 - Phase 4 done: shared Gerstner waves (CPU = GPU), per-tile baked flow + obstacle eddies, riverbed, foam/caustics/SSS, mirror lake (planar RT High ½ / Ultra full, probe on Low), clarity follows score. QA `WaterQA.Validate` all pass. Bench river/lake: Low 122/114, High 91/84, Ultra 76/69 FPS; Low 139 draws / 117k tris.
 ## Engine / environment
-- Unity 6000.6.10f1 on this branch only (the only editor on this PC; the user installs nothing). C: ~11 GB free: keep Library/builds small.
+- Unity 6000.6.10f1 on this branch only (the only editor on this PC; the user installs nothing). C: ~23 GB free: keep Library/builds small.
 - License: close Unity Hub (tray → Quit) before batchmode; its MSIX licensing client blocks the editor's client.
 - Stop/PreCompact hooks run `git add -A` + push: personal untracked files are listed in .git/info/exclude (local only).
-## In progress / exact next step
-- Test APK 3.0.0-p4 / code 2 (commit 5ed08ca, `BuildTools.BuildAndroid -out ../Builds/android/Mottainai-graphicsv3-3.0.0-p4-5ed08ca.apk`): build stopped in the Gradle step, C: fell < 5 GB; intermediates kept (incremental rebuild). Waiting for the user. Then Phase 5 light: 2K evening HDRI (CC0), scattering, bounce light, soft shadows, volumetrics; low-res lightmaps for Low/High. Check `df -h /c` first (stop < 5 GB).
+## In progress / exact next step (paused by user 2027-01-02)
+- Test APK built: Builds/android/Mottainai-graphicsv3-3.0.0-p4-5ed08ca.apk (70 MB, code 2); user phone test pending.
+- Phase 5 light (code in, not closed): HDRI sky `SkyBaker` (tools/fetch_hdri.sh), atmosphere include, shadowed water, baked forest light `BankLight` (RGBA ring tex: R vis, G AO, B far-only vis), Low `LightCards`, High/Ultra `SunShaftsFeature` (SS / raymarch). Just changed (unbenched): Ultra soft shadows Medium (2), raymarch 12 steps.
+- Next: warm-up run, then bench Ultra lake twice (`-gfxtier ultra -gfxbenchat 112 -gfxbench 10 -gfxonly __none`); needs ≥60 (was ~57). Then LightQA validator, shots vs Builds/p4final, docs (GRAPHICS light section + DECISIONS), Phase 5 report; then phases 6-9.
 ## Resume commands
 - Unity: `"/c/Program Files/Unity/Hub/Editor/6000.6.10f1/Editor/Unity.exe" -batchmode -projectPath Mottainai ...`
 - QA (no -quit, exit 0 = pass): `-executeMethod Mottainai.EditorTools.MaterialsQA.Validate` / `...WaterQA.Validate`
