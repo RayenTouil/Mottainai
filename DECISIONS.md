@@ -124,3 +124,11 @@
 - gfx v3/1: Stop/PreCompact hooks (`git add -A`, read-only) committed personal untracked files -> untracked again in 380024f, kept on disk, listed in .git/info/exclude (local); history rewrite left to the user (no force-push rule).
 - gfx v3/1: batchmode needs Unity Hub closed: the Hub's MSIX licensing client holds the global licensing mutex but refuses the editor's pipe.
 - gfx v3/1: tier bench = rig `-gfxbench N`: 60 frames/s of game time, batchmode renders the gameplay camera at 1080p with a 1-px readback per frame (GPU sync); ProfilerRecorder draw calls / setpass / tris / texture memory.
+- gfx v3/2: Burst not added (package + compiler cache cost disk, C: ~11 GB, no installs): the tile baker uses managed IJobParallelFor jobs on worker threads (10 tiles in 3 s, Editor only).
+- gfx v3/2: bank tiles 48 m x 93 m, 10 tiles with 2 edge types (AA x3, BB x3, AB x4; BA = AB mirrored), 10 m seam blend into an even edge field; left bank = x-mirror.
+- gfx v3/2: LODGroup reference size 16 m on tiles (a 90 m tile never leaves LOD0 by screen size); 3 m skirts on seams against LOD cracks.
+- gfx v3/2: tile vertex format Float32 position/normal, Float16 tangent/UV, UNorm8 colour + MeshUtility compression Medium; FBX models meshCompression Low (small props stay exact).
+- gfx v3/2: generated tile asset stored in Git LFS (4.7 MB YAML), rule in .gitattributes.
+- gfx v3/2: GPU Resident Drawer stays off on every tier: scenery is instanced with RenderMeshInstanced already; GRD needs BatchRendererGroup variants kept (build size) and only batches MeshRenderers.
+- gfx v3/2: pooled entities + raft crew drawn as instanced proxies grouped by mesh + submesh + material: Low draw calls 744 -> 143, SetPass 26 -> 81 (instanced draws bypass the SRP Batcher); revisit in phase 8 if SetPass costs on device.
+- gfx v3/2: wind sway + per-instance colour variation in the foliage shader from the instance origin (shared HLSL noise); vertex alpha = sway weight, 0 for the bank kit.

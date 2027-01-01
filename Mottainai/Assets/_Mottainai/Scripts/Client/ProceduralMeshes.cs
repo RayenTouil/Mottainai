@@ -18,7 +18,14 @@ namespace Mottainai.Client
         }
 
         /// Faceted rock: displaced icosphere. variant picks a different shape.
-        public static Mesh Rock(int variant) => Cached("rock" + variant, () => Faceted(Icosphere(1), variant * 97 + 13, 0.28f, new Vector3(1f, 0.7f, 0.95f)));
+        /// Bevelled rock: rounded convex polytope (flat faces, soft edges), smooth normals; same footprint as the v3 rock.
+        public static Mesh Rock(int variant) => Cached("rock" + variant, () =>
+        {
+            Geo.BevelRock(variant * 97 + 13, 3, new Vector3(1.12f, 0.82f, 1.06f), out var pos, out var nor, out var tris);
+            var m = new Mesh();
+            m.SetVertices(pos); m.SetNormals(nor); m.SetTriangles(tris, 0); m.RecalculateBounds();
+            return m;
+        });
 
         /// Faceted iceberg: taller, sharper.
         public static Mesh Iceberg(int variant) => Cached("ice" + variant, () => Faceted(Icosphere(1), variant * 53 + 7, 0.35f, new Vector3(1f, 1.15f, 1f), sharpTop: true));

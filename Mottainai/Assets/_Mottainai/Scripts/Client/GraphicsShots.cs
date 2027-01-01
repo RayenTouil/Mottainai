@@ -100,10 +100,11 @@ namespace Mottainai.Client
         float startReal;
         // bench: explicit 1080p renders (batchmode) or the player's own frames, profiler counters per tier
         readonly List<float> frameMs = new List<float>(4096);
-        int benchLeft;
+        int benchLeft, benchSkip;
         float lastReal;
         long dcSum, trisSum, setpassSum, texMax; int statN;
-        Unity.Profiling.ProfilerRecorder dcRec, trisRec, setpassRec, texRec;
+        Unity.Profiling.ProfilerRecorder dcRec, trisRec, setpassRec, texRec, mainRec, renderRec, updRec, lateRec, instRec, camRec;
+        double mainSum, renderSum, updSum, lateSum, instSum, camSum;
         RenderTexture benchRt;
         Texture2D syncTex;
         int gifFrame, gifFrames;
@@ -135,6 +136,7 @@ namespace Mottainai.Client
             GraphicsTier.ApplyByName(TierName);
             var t = GameTuning.Current;
             sim = new MatchSim(GraphicsShots.Seed, t, new ShotMode(t)); // same course + bots for every tier
+            world.Seed = GraphicsShots.Seed;
             world.ResetWorld();
             shot = 0; warm = 0; benching = false;
             gifFrames = Mathf.RoundToInt(GraphicsShots.GifSeconds * 15f); gifFrame = 0;
@@ -246,11 +248,19 @@ namespace Mottainai.Client
             benching = true; warm = 0;
             frameMs.Clear();
             benchLeft = Mathf.RoundToInt(GraphicsShots.BenchSeconds * 60f);
+            benchSkip = 180; // 3 s warm-up: editor shader variant compilation, pools, GC
             dcSum = trisSum = setpassSum = texMax = 0; statN = 0;
             dcRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count");
             trisRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count");
             setpassRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count");
             texRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory, "Texture Memory");
+            mainRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "Main Thread", 15);
+            renderRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "Render Thread", 15);
+            updRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "BehaviourUpdate");
+            lateRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "LateBehaviourUpdate");
+            instRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "Mottainai.Instancer");
+            camRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera");
+            mainSum = renderSum = updSum = lateSum = instSum = camSum = 0;
             lastReal = -1f;
         }
 
@@ -269,9 +279,16 @@ namespace Mottainai.Client
                 RenderTexture.active = prev;
             }
             float now = Time.realtimeSinceStartup;
+            if (benchSkip > 0) { benchSkip--; lastReal = now; return; }
             if (lastReal > 0f) frameMs.Add((now - lastReal) * 1000f);
             lastReal = now;
-            if (dcRec.Valid && dcRec.LastValue > 0) { dcSum += dcRec.LastValue; trisSum += trisRec.LastValue; setpassSum += setpassRec.LastValue; statN++; }
+            if (dcRec.Valid && dcRec.LastValue > 0)
+            {
+                dcSum += dcRec.LastValue; trisSum += trisRec.LastValue; setpassSum += setpassRec.LastValue; statN++;
+                if (mainRec.Valid) mainSum += mainRec.LastValue * 1e-6; if (renderRec.Valid) renderSum += renderRec.LastValue * 1e-6;
+                updSum += updRec.Valid ? updRec.LastValue * 1e-6 : 0; lateSum += lateRec.Valid ? lateRec.LastValue * 1e-6 : 0;
+                instSum += instRec.Valid ? instRec.LastValue * 1e-6 : 0; camSum += camRec.Valid ? camRec.LastValue * 1e-6 : 0;
+            }
             if (texRec.Valid) texMax = System.Math.Max(texMax, texRec.LastValue);
             if (--benchLeft > 0) return;
             frameMs.Sort();
@@ -281,10 +298,33 @@ namespace Mottainai.Client
             float worst1 = 0f; for (int i = frameMs.Count - n1; i < frameMs.Count; i++) worst1 += frameMs[i];
             worst1 /= n1;
             int k = Mathf.Max(1, statN);
-            Debug.Log($"[GFXBENCH] tier {GraphicsTier.Current} frames {frameMs.Count} avg {1000f / avg:F1} fps ({avg:F2} ms) 1%low {1000f / worst1:F1} fps draws {dcSum / k} setpass {setpassSum / k} tris {trisSum / k} texMB {texMax / 1048576f:F0} {(Application.isBatchMode ? "batchmode-1080p-sync" : "player")} gpu='{SystemInfo.graphicsDeviceName}'");
-            dcRec.Dispose(); trisRec.Dispose(); setpassRec.Dispose(); texRec.Dispose();
+            Debug.Log($"[GFXBENCH] tier {GraphicsTier.Current} frames {frameMs.Count} avg {1000f / avg:F1} fps ({avg:F2} ms) 1%low {1000f / worst1:F1} fps draws {dcSum / k} setpass {setpassSum / k} tris {trisSum / k} texMB {texMax / 1048576f:F0} cpuMain {mainSum / k:F2} ms cpuRender {renderSum / k:F2} ms update {updSum / k:F2} late {lateSum / k:F2} instancer {instSum / k:F3} urpCam {camSum / k:F2} ms {(Application.isBatchMode ? "batchmode-1080p-sync" : "player")} gpu='{SystemInfo.graphicsDeviceName}'");
+            dcRec.Dispose(); trisRec.Dispose(); setpassRec.Dispose(); texRec.Dispose(); mainRec.Dispose(); renderRec.Dispose(); updRec.Dispose(); lateRec.Dispose(); instRec.Dispose(); camRec.Dispose();
+            LogDrawBreakdown();
             benching = false;
             NextTier();
+        }
+
+        /// Renderers inside the gameplay camera frustum, grouped by the first two names under World: where the draw calls go.
+        void LogDrawBreakdown()
+        {
+            var cam = world.cam;
+            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            var groups = new System.Collections.Generic.Dictionary<string, int>();
+            int total = 0;
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!r.enabled || !GeometryUtility.TestPlanesAABB(planes, r.bounds)) continue;
+                var t = r.transform; string a = t.name, b = "";
+                while (t.parent != null && t.parent != world.transform) { b = a; t = t.parent; a = t.name; }
+                string key = b.Length > 0 ? a + "/" + b : a;
+                groups.TryGetValue(key, out int n); groups[key] = n + r.sharedMaterials.Length; total += r.sharedMaterials.Length;
+            }
+            var list = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, int>>(groups);
+            list.Sort((x, y) => y.Value.CompareTo(x.Value));
+            var sb = new System.Text.StringBuilder($"[GFXBENCH] tier {GraphicsTier.Current} renderer submeshes in view {total}:");
+            for (int i = 0; i < Mathf.Min(14, list.Count); i++) sb.Append($" {list[i].Key}={list[i].Value}");
+            Debug.Log(sb.ToString());
         }
 
         void Finish()

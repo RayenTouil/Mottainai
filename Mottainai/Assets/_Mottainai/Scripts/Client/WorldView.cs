@@ -61,6 +61,7 @@ namespace Mottainai.Client
         Vector3 camVel;
         WaterView water;
         Scenery scenery;
+        BankTiles banks;
         public FxSystem fx;
         public readonly Vector2[] flow = new Vector2[16];
 
@@ -134,6 +135,7 @@ namespace Mottainai.Client
             highlight = VisualFactory.Part(transform, VisualFactory.Cylinder, VisualFactory.Transparent(new Color(1f, 0.95f, 0.3f, 0.55f), 1.5f), Vector3.zero, new Vector3(1.4f, 0.02f, 1.4f), default, "AimHighlight").transform;
             highlight.gameObject.SetActive(false);
 
+            banks = BankTiles.Create(transform); // baked valley tiles; null -> WaterView keeps the v3 bank boxes
             water = WaterView.Create(transform, content);
             scenery = Scenery.Create(transform);
             raftView = RaftView.Create(transform, content);
@@ -231,7 +233,8 @@ namespace Mottainai.Client
             var s = slots[id];
             if (s.active) Despawn(id);
             if (!pool.TryGetValue(code, out var stack)) pool[code] = stack = new Stack<GameObject>();
-            s.go = stack.Count > 0 ? stack.Pop() : VisualFactory.Create(code);
+            if (stack.Count > 0) s.go = stack.Pop();
+            else { s.go = VisualFactory.Create(code); InstancedProxies.Adopt(s.go); } // gfx v3: pooled entities drawn instanced
             s.go.transform.SetParent(transform, false);
             s.go.SetActive(true);
             s.code = code;
@@ -352,6 +355,7 @@ namespace Mottainai.Client
             UpdateFlyers(Time.deltaTime);
             UpdateCamera();
             UpdateWaterFx();
+            if (banks != null) banks.Follow(RaftPos, Seed);
             water.Follow(RaftPos);
             scenery.Follow(RaftPos);
         }
@@ -642,6 +646,7 @@ namespace Mottainai.Client
             cam.fieldOfView = 50f;
             if (sky != null) sky.position = camT.position;
             UpdateWaterFx();
+            if (banks != null) banks.Follow(RaftPos, Seed);
             water.Follow(RaftPos);
             scenery.Follow(RaftPos);
             UpdateWakeSpray(Time.deltaTime);

@@ -22,5 +22,13 @@ Everything cosmetic reads the existing snapshot data. The river stays 24 m wide.
   `Unity -batchmode -projectPath Mottainai -executeMethod Mottainai.EditorTools.GraphicsShotsEditor.CaptureBatch -gfxprefix after -gfxtier ultra -logFile Builds/shots.log`
 - Player: `Mottainai.exe -gfxshots <abs dir> -gfxprefix after -gfxtier ultra`.
 
+## Geometry (phase 2)
+- Valley: `Mottainai/Graphics/Generate Bank Tiles` (batch: `-executeMethod Mottainai.EditorTools.BankTileBaker.Generate -quit`) bakes 10 tiles, 48 m along the river x 93 m outward (u = -1.2..92 m from the river edge) into `Resources/Generated/BankTiles.asset` (Git LFS). Height = bank profile (cliff or beach) + floodplain relief and gullies + valley walls + 4 octaves of analytic erosion noise that follow the slope; vertex colour R = AO/cavity, G = sediment, B = exposed earth/rock, A = forest floor. 3 LODs (1 / 2 / 4 m rows) with 3 m skirts; LODGroup reference size 16 m.
+- Seams: 2 edge types (3 x AA, 3 x BB, 4 x AB). The last 10 m of each tile blend into a field shared by that edge type and symmetric about the seam, so any matching pair joins without a crack or normal seam, mirrored or not. Runtime (`BankTiles`) picks per 48 m cell from the course seed: edge type per seam = hash(seed, side, seam); AB tiles mirrored along z serve BA; the left bank is the x-mirrored tile.
+- Scatter baked per tile (forest on the walls, floodplain trees, bushes, grass, rocks, reeds at the waterline), drawn instanced; density per tier (Low trees 60 % / grass 35 %, High 85 % / 75 %, Ultra 100 %). `BankTiles.HeightAt(x, z)` puts the bank kit (fences, bins, cottages) on the terrain.
+- Instancing: `Instancer` submits `Graphics.RenderMeshInstanced` in `beginCameraRendering`, per camera (gameplay, shot rig, later the reflection camera), with LOD by distance (FOV + tier lodBias, like LODGroup) and frustum culling (24 m chunks for static scatter). `InstancedProxies` draws pooled waste, obstacles, power-ups and the raft crew instanced (renderer off, transform still animated).
+- Meshes: bevelled rocks (smooth union of planes), chamfered planks and boxes for the bank kit, 64 x 24 raft torus. Vertex colours are stored linear (project is Linear).
+- Fallback: without the tile asset, the v3 bank boxes, tree GameObjects, reeds, rocks and hills come back.
+
 ## Engine
 - Unity 6000.6.10f1 on this branch only (the user's rule). Never merge it into main, which stays on 6000.3.29f1. See DECISIONS.md.

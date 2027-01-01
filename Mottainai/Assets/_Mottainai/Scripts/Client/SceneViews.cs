@@ -27,8 +27,8 @@ namespace Mottainai.Client
         {
             var t = transform;
             // v3 §6: yellow inflatable oval ring (12 x 24 segs), dark mid band, dark floor, orange life ring on the bow; matte
-            VisualFactory.Part(t, ProceduralMeshes.Torus(0.85f, 0.35f, 1.35f, 24, 12), VisualFactory.Lit(ArtV3.RaftBody), new Vector3(0, 0.26f, 0), Vector3.one, default, "hull");
-            VisualFactory.Part(t, ProceduralMeshes.Torus(1.18f, 0.045f, 1.252f, 24, 6), VisualFactory.Lit(ArtV3.RaftBand), new Vector3(0, 0.26f, 0), Vector3.one, default, "band");
+            VisualFactory.Part(t, ProceduralMeshes.Torus(0.85f, 0.35f, 1.35f, 64, 24), VisualFactory.Lit(ArtV3.RaftBody), new Vector3(0, 0.26f, 0), Vector3.one, default, "hull");
+            VisualFactory.Part(t, ProceduralMeshes.Torus(1.18f, 0.045f, 1.252f, 64, 8), VisualFactory.Lit(ArtV3.RaftBand), new Vector3(0, 0.26f, 0), Vector3.one, default, "band");
             VisualFactory.Part(t, VisualFactory.Cylinder, VisualFactory.Lit(ArtV3.RaftFloor), new Vector3(0, 0.08f, 0), new Vector3(1.75f, 0.04f, 2.35f), default, "floor");
             var lifeRing = new GameObject("lifeRing").transform;
             lifeRing.SetParent(t, false);
@@ -47,6 +47,7 @@ namespace Mottainai.Client
             crew[2] = Crew(t, new Vector3(0.5f, 0.12f, 0.15f), ArtV3.CrewYellow, ArtV3.CapCoral, true, out rightPaddle, 1);
             crew[3] = Crew(t, new Vector3(0f, 0.12f, -0.75f), ArtV3.CrewGreen, ArtV3.Hex("#2E8A2E"), false, out collectorArm, 0);
             for (int i = 1; i <= 3; i++) crewBase[i] = crew[i].localPosition;
+            for (int i = 1; i <= 3; i++) InstancedProxies.Adopt(crew[i].gameObject); // gfx v3: crew parts drawn instanced
 
             highlight = VisualFactory.Part(t, VisualFactory.Cylinder, VisualFactory.Lit(new Color(1f, 0.85f, 0.2f), 1f), Vector3.zero, new Vector3(0.5f, 0.02f, 0.5f), default, "you").transform;
             highlight.gameObject.SetActive(false);
@@ -282,6 +283,7 @@ namespace Mottainai.Client
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             waterT = wgo.transform;
 
+            if (BankTiles.Instance != null) return; // baked valley tiles replace the bank boxes and tree GameObjects
             var grass = VisualFactory.Lit(ArtV3.Grass);
             var sand = VisualFactory.Lit(ArtV3.Cliff);
             // v3 §7 bank profile: 2 m grass top, cliff face with a darker lower band (foam line comes from the water shader)
@@ -364,6 +366,7 @@ namespace Mottainai.Client
         {
             float z = Mathf.Floor(raft.z / 2f) * 2f;
             waterT.localPosition = new Vector3(0, 0, z);
+            if (bankL == null) return;
             bankL.localPosition = new Vector3(bankL.localPosition.x, 0.8f, z + 40f);
             bankR.localPosition = new Vector3(bankR.localPosition.x, 0.8f, z + 40f);
             sandL.localPosition = new Vector3(sandL.localPosition.x, 0.85f, z + 40f);

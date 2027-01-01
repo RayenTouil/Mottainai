@@ -12,7 +12,7 @@ namespace Mottainai.EditorTools
         const string ModelsRoot = "Assets/_Mottainai/Resources/Models/";
         static readonly HashSet<string> Animated = new HashSet<string> { "shark" };
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         bool InModels => assetPath.Replace('\\', '/').StartsWith(ModelsRoot);
         string Name => Path.GetFileNameWithoutExtension(assetPath).ToLowerInvariant();
@@ -28,6 +28,7 @@ namespace Mottainai.EditorTools
             mi.importVisibility = false;
             mi.addCollider = false;
             mi.isReadable = false;
+            mi.meshCompression = ModelImporterMeshCompression.Low; // gfx v3: mesh compression on (Low keeps small props exact)
             mi.generateSecondaryUV = false;
             mi.animationType = ModelImporterAnimationType.Generic;
             mi.avatarSetup = anim ? ModelImporterAvatarSetup.CreateFromThisModel : ModelImporterAvatarSetup.NoAvatar;
