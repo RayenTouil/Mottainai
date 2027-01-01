@@ -147,3 +147,10 @@
 - gfx v3/3: SSAO Low off; High depth-only source, half res, 4 samples, Gaussian blur, after opaques (no depth prepass on phones); Ultra depth-normals, full res, 8 samples, bilateral, lit in the shaders.
 - gfx v3/3: water queue Geometry-10 -> Transparent-499: excluded from the depth copy and from after-opaque SSAO (no AO halo on the water; depth texture ready for phase 4 shore effects).
 - gfx v3/3: temporary reflection = 32 px palette gradient cubemap (RenderSettings custom reflection) until the phase 5 evening HDRI.
+- gfx v3/4: lake starts at 0.8 × course length (520 m), 90 m smoothstep ramp; banks widen 30 m each side (inner 10 m knee keeps the shoreline slope); the 24 m play lane is unchanged and marked by buoys at ±12.5 m.
+- gfx v3/4: wave advection is uniform per frame (raft-local current) so patterns never shear; the flow map only bends detail normals and foam (two-phase, 1.5 s cycle; single phase on Low).
+- gfx v3/4: lake clarity tracks the catch score (0.12 → 1 at 1500 pts, ≈ half of a good run), easing at 0.35/s: the mirror sharpens as waste is collected.
+- gfx v3/4: the reflection camera uses renderer 1 (the Low renderer, added to the High/Ultra lists) and the Low shading path (_MottainaiTier = 0 during its render), far 190 m, LOD ×0.6, no grass or reeds; it renders once per frame.
+- gfx v3/4: High refracts a 2× downsampled opaque texture, Ultra a full-res one; Low has no scene textures (alpha blend + virtual bed + baked depth).
+- gfx v3/4: Low mirror = one 64 px realtime probe rendered once when the lake comes into view (time-sliced faces), box projected; no per-frame cost.
+- gfx v3/4: texture import rules kept at version 1 (water textures use a new rule) so the PBR arrays are not re-imported.
