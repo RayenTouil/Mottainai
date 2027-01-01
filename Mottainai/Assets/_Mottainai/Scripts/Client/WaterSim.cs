@@ -17,7 +17,7 @@ namespace Mottainai.Client
             { -71f, 2.1f, 0.060f, 0.6f, 2.6f },
         };
         public const float LakeDamp = 0.2f, LakeFlow = 0.25f, LakeRamp = 90f, LakeWiden = 30f, LakeKnee = 10f;
-        public const float ClarityBase = 0.12f, ClarityFullScore = 600f;
+        public const float ClarityBase = 0.12f, ClarityFullScore = 1500f;
 
         struct Wave { public float dx, dz, k, a, w, q, ph; }
         static readonly Wave[] waves = BuildWaves();
@@ -90,8 +90,16 @@ namespace Mottainai.Client
         }
 
         /// Team catch score -> lake clarity (restoration theme).
-        public static void SetScore(int catchScore) => ClarityTarget = Mathf.Lerp(ClarityBase, 1f, Mathf.Clamp01(catchScore / ClarityFullScore));
+        public static int Score { get; private set; }
+        public static void SetScore(int catchScore) { Score = catchScore; ClarityTarget = Mathf.Lerp(ClarityBase, 1f, Mathf.Clamp01(catchScore / ClarityFullScore)); }
         public static void SnapClarity() => Clarity = ClarityTarget;
+        /// QA / capture: render with a given clarity (null = back to the score-driven value).
+        public static void OverrideClarity(float? c)
+        {
+            if (c.HasValue) { saved = Clarity; Clarity = c.Value; } else Clarity = saved;
+            PushFlags();
+        }
+        static float saved;
 
         /// Called by the water view once per frame before rendering.
         public static void Push(float raftZ)

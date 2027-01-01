@@ -159,16 +159,17 @@ Shader "Mottainai/Water"
 
                 // --- water body: absorption + in-scattering over the (refracted) riverbed
             #if defined(MN_WATER_LOW)
+                // no scene textures: a virtual sandy bed seen through the same absorption as High/Ultra, the real bed only in the shallows
                 float depthV = bakedDepth, contactD = bakedDepth;
                 float3 T = exp(-sigma * depthV / max(0.2, -vdir.y));
                 float3 inscatter = lerp(lerp(_Shallow.rgb, _Deep.rgb, saturate(depthV / 2.2)), _Murky.rgb, murk * (0.45 * lakeF + 0.12)) * tint;
                 float c = SAMPLE_TEXTURE2D(_Caustics, sampler_Caustics, rest / 3.2 - adv / 6.4 + float2(0.03, 0.05) * t).r;
-                float3 body = inscatter + _CausticColor.rgb * c * 0.12 * (1.0 - lakeF) * saturate(depthV);
-                float alpha = saturate(1.0 - dot(T, float3(0.25, 0.45, 0.3)));
-                alpha = lerp(0.35, 0.97, alpha);
+                float3 bed = float3(0.58, 0.52, 0.37) * tint * (1.0 + c * 0.22 * (1.0 - lakeF) * lum);
+                float3 body = bed * T + inscatter * (1.0 - T);
+                float alpha = lerp(0.25, 1.0, saturate(depthV / 0.9));
             #else
                 float sceneEye = LinearEyeDepth(SampleSceneDepth(suv), _ZBufferParams);
-                float contactD = max(0.0, sceneEye - surfEye) * (viewLen / surfEye) * saturate(-vdir.y + 0.05);
+                float contactD = max(0.0, sceneEye - surfEye) * (viewLen / surfEye); // path in water: thin shore line even at grazing views
                 float2 ruv = suv + dn * (0.045 * saturate(contactD * 1.2) / (1.0 + surfEye * 0.04));
                 float sceneEyeR = LinearEyeDepth(SampleSceneDepth(ruv), _ZBufferParams);
                 if (sceneEyeR < surfEye) { ruv = suv; sceneEyeR = sceneEye; }
@@ -186,7 +187,7 @@ Shader "Mottainai/Water"
                     caus.r = min(SAMPLE_TEXTURE2D(_Caustics, sampler_Caustics, cuv + float2(0.03, 0.05) * t + 0.006).r, c2);
                     caus.b = min(SAMPLE_TEXTURE2D(_Caustics, sampler_Caustics, cuv + float2(0.03, 0.05) * t - 0.006).r, c2);
                 }
-                bg += _CausticColor.rgb * caus * (1.7 * saturate(depthV * 3.0) * exp(-depthV * 0.45) * (1.0 - 0.6 * lakeF) * lum) * lightC * light.shadowAttenuation;
+                bg += _CausticColor.rgb * caus * (1.0 * saturate(depthV * 3.0) * exp(-depthV * 0.45) * (1.0 - 0.6 * lakeF) * lum) * lightC * light.shadowAttenuation;
                 float3 T = exp(-sigma * pathR);
                 float3 inscatter = lerp(lerp(_Shallow.rgb, _Deep.rgb, saturate(depthV / 2.2)), _Murky.rgb, murk * (0.45 * lakeF + 0.12)) * tint;
                 float3 body = bg * T + inscatter * (1.0 - T);

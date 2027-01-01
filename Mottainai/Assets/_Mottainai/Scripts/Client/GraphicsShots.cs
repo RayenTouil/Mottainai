@@ -42,6 +42,7 @@ namespace Mottainai.Client
                 if (a[i] == "-gfxgif") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out GifSeconds);
                 if (a[i] == "-gfxbench") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out BenchSeconds);
                 if (a[i] == "-gfxbenchat") float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out BenchAt);
+                if (a[i] == "-gfxnoplanar") PlanarReflection.ForceOff = true; // diagnostics: bench without the mirror pass
                 if (a[i] == "-gfxnoshots") ShotsOff = a[i + 1] == "1";
             }
             if (Application.isEditor && File.Exists(RequestFile))
@@ -112,6 +113,7 @@ namespace Mottainai.Client
 
         void Start()
         {
+            PlanarReflection.Manual = true; // the rig renders the mirror for each capture/bench frame at its exact size
             startReal = Time.realtimeSinceStartup;
             Time.captureDeltaTime = 1f / 60f; // deterministic game time, independent of render speed
             Application.targetFrameRate = -1;
@@ -147,7 +149,14 @@ namespace Mottainai.Client
             Debug.Log($"[GFXSHOTS] tier {GraphicsTier.Current} quality '{QualitySettings.names[QualitySettings.GetQualityLevel()]}' pipeline '{GraphicsTier.Pipeline?.name}'");
         }
 
-        void SkipFiltered() { while (shot < Shots.Length && !string.IsNullOrEmpty(GraphicsShots.Only) && !Shots[shot].name.Contains(GraphicsShots.Only)) shot++; }
+        void SkipFiltered() { while (shot < Shots.Length && !Wanted(Shots[shot].name)) shot++; }
+
+        static bool Wanted(string name)
+        {
+            if (string.IsNullOrEmpty(GraphicsShots.Only)) return true;
+            foreach (var o in GraphicsShots.Only.Split(',')) if (o.Length > 0 && name.Contains(o.Trim())) return true; // -gfxonly a,b,c
+            return false;
+        }
 
         void AfterShots()
         {
@@ -317,7 +326,18 @@ namespace Mottainai.Client
             var pr = PlanarReflection.Instance;
             var ff = FlowField.Instance;
             var probe = world.Water != null ? world.Water.Probe : null;
-            Debug.Log($"[GFXWATER] tier {GraphicsTier.Current} shot {shotName} lakeF {WaterSim.LakeF(world.RaftPos.z):F2} clarity {WaterSim.Clarity:F2} (target {WaterSim.ClarityTarget:F2}) planar {(pr != null && pr.Rendering && pr.Texture != null ? pr.Texture.width + "x" + pr.Texture.height : "off")} lakeProbe {(probe != null && probe.Ready ? "ready" : "off")} flow {(ff != null ? (ff.Baked ? "baked" : "analytic") + " rows " + ff.RowsComposed : "none")} raftY {world.raftView.transform.position.y:F3} waveY {WaterSim.Height(world.RaftPos.x, world.RaftPos.z):F3}");
+            Debug.Log($"[GFXWATER] tier {GraphicsTier.Current} shot {shotName} lakeF {WaterSim.LakeF(world.RaftPos.z):F2} clarity {WaterSim.Clarity:F2} (target {WaterSim.ClarityTarget:F2}, score {WaterSim.Score}) planar {(pr != null && pr.Rendering && pr.Texture != null ? pr.Texture.width + "x" + pr.Texture.height : "off")} lakeProbe {(probe != null && probe.Ready ? "ready" : "off")} flow {(ff != null ? (ff.Baked ? "baked" : "analytic") + " rows " + ff.RowsComposed : "none")} raftY {world.raftView.transform.position.y:F3} waveY {WaterSim.Height(world.RaftPos.x, world.RaftPos.z):F3}");
+            if (shotName == "05_lake" && probe != null && probe.Ready) DumpProbe(probe.Cube, Path.Combine(GraphicsShots.Dir, $"{Prefix}_lakeprobe.png"));
+            if (shotName == "05_lake")
+            {
+                // restoration: the same frame with the start-of-match clarity -> the lake must read murkier
+                string murky = Path.Combine(GraphicsShots.Dir, $"{Prefix}_05_lake_murky.png");
+                WaterSim.OverrideClarity(WaterSim.ClarityBase);
+                Capture(cam, murky, GraphicsShots.Width, GraphicsShots.Height);
+                WaterSim.OverrideClarity(null);
+                float d = ImageDiff(Path.Combine(GraphicsShots.Dir, $"{Prefix}_{shotName}.png"), murky);
+                Debug.Log($"[GFXWATER] tier {GraphicsTier.Current} clarity {WaterSim.Clarity:F2} vs {WaterSim.ClarityBase:F2}: lake image diff {d:F4} -> {(d > 0.01f ? "PASS" : "FAIL")}");
+            }
             if (shotName != "05_lake" || pr == null || PlanarReflection.Scale(GraphicsTier.Current) <= 0f) return;
             float raftD = ReflectionDiff(cam, on => world.raftView.gameObject.SetActive(on));
             float wasteD = ReflectionDiff(cam, on => world.SetKindVisible(EntityKind.Waste, on));
@@ -325,13 +345,42 @@ namespace Mottainai.Client
             Debug.Log($"[GFXWATER] tier {GraphicsTier.Current} reflection content: raft diff {raftD:F4}, garbage diff {wasteD:F4} -> {(ok ? "PASS" : "FAIL")}");
         }
 
+        /// Mean absolute RGB difference over the lower half of two captures (the water).
+        static float ImageDiff(string a, string b)
+        {
+            var ta = new Texture2D(2, 2); var tb = new Texture2D(2, 2);
+            ta.LoadImage(File.ReadAllBytes(a)); tb.LoadImage(File.ReadAllBytes(b));
+            var pa = ta.GetPixels32(); var pb = tb.GetPixels32();
+            double s = 0; int n = 0;
+            for (int i = 0; i < pa.Length / 2 && i < pb.Length; i += 7) { s += Mathf.Abs(pa[i].r - pb[i].r) + Mathf.Abs(pa[i].g - pb[i].g) + Mathf.Abs(pa[i].b - pb[i].b); n++; }
+            Destroy(ta); Destroy(tb);
+            return (float)(s / (n * 3.0 * 255.0));
+        }
+
+        static void DumpProbe(Texture cube, string path)
+        {
+            if (!(cube is RenderTexture rt)) return;
+            int n = rt.width;
+            var strip = new Texture2D(n * 6, n, TextureFormat.RGB24, false);
+            var prev = RenderTexture.active;
+            for (int f = 0; f < 6; f++)
+            {
+                Graphics.SetRenderTarget(rt, 0, (CubemapFace)f);
+                strip.ReadPixels(new Rect(0, 0, n, n), f * n, 0);
+            }
+            RenderTexture.active = prev;
+            strip.Apply(false);
+            File.WriteAllBytes(path, strip.EncodeToPNG());
+            Destroy(strip);
+        }
+
         float ReflectionDiff(Camera cam, System.Action<bool> toggle)
         {
             const int W = 480, H = 270;
             var a = ReadReflection(cam, W, H);
-            toggle(false);
+            toggle(false); InstancedProxies.MarkDirty();
             var b = ReadReflection(cam, W, H);
-            toggle(true);
+            toggle(true); InstancedProxies.MarkDirty();
             PlanarReflection.Instance.Render(cam, GraphicsShots.Width, GraphicsShots.Height);
             double sum = 0;
             for (int i = 0; i < a.Length; i++) sum += Mathf.Abs(a[i].r - b[i].r) + Mathf.Abs(a[i].g - b[i].g) + Mathf.Abs(a[i].b - b[i].b);

@@ -190,6 +190,7 @@ namespace Mottainai.Client
             InstancedProxies.Refresh();
             int calls = 0;
             bool refl = cam == PlanarReflection.Cam;
+            if (refl) lodScale /= PlanarReflection.ReflectionLod;
             for (int i = 0; i < batches.Count; i++) if (!(refl && batches[i].NoReflection)) calls += batches[i].Draw(cam, planes, planeArr, camPos, lodScale);
             if (cam.cameraType == CameraType.Game && !refl) LastCalls = calls;
         }
@@ -242,6 +243,9 @@ namespace Mottainai.Client
         }
 
         /// Gathers the matrices of active parts once per frame (after LateUpdate, before the first camera renders).
+        /// Force a rebuild before the next draw (visibility toggled mid-frame, e.g. QA renders).
+        public static void MarkDirty() => lastFrame = -1;
+
         internal static void Refresh()
         {
             if (Time.frameCount == lastFrame) return;

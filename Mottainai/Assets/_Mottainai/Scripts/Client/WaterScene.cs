@@ -212,18 +212,21 @@ namespace Mottainai.Client
             WaterSim.PlanarOn = false;
         }
 
+        public static bool ForceOff, Manual;
+        public const float ReflectionFar = 190f, ReflectionLod = 0.6f; // metres; LOD distances x0.6 for the mirror
+        static readonly int TierId = Shader.PropertyToID("_MottainaiTier");
         public static float Scale(GfxTier t) => t == GfxTier.Ultra ? 1f : t == GfxTier.High ? 0.5f : 0f;
 
         void LateUpdate()
         {
-            if (Target != null) Render(Target, Target.pixelWidth, Target.pixelHeight);
+            if (Target != null && !Manual) Render(Target, Target.pixelWidth, Target.pixelHeight);
         }
 
         /// Render the reflection for a camera about to draw at w x h (gameplay frame, shot capture or bench).
         public void Render(Camera cam, int w, int h)
         {
             float scale = Scale(GraphicsTier.Current);
-            bool want = scale > 0f && cam != null && cam.transform.position.z + cam.farClipPlane > WaterSim.LakeStart;
+            bool want = scale > 0f && !ForceOff && cam != null && cam.transform.position.z + cam.farClipPlane > WaterSim.LakeStart;
             Rendering = want;
             if (!want) { SetOn(false); return; }
             int rw = Mathf.Max(64, Mathf.RoundToInt(w * scale)), rh = Mathf.Max(64, Mathf.RoundToInt(h * scale));
@@ -245,7 +248,7 @@ namespace Mottainai.Client
             rc.fieldOfView = cam.fieldOfView;
             rc.aspect = (float)rw / rh;
             rc.nearClipPlane = cam.nearClipPlane;
-            rc.farClipPlane = cam.farClipPlane;
+            rc.farClipPlane = Mathf.Min(cam.farClipPlane, ReflectionFar);
             rc.clearFlags = CameraClearFlags.SolidColor;
             rc.backgroundColor = cam.backgroundColor;
             rc.ResetWorldToCameraMatrix();
@@ -256,9 +259,12 @@ namespace Mottainai.Client
             Vector3 cp = m.MultiplyPoint(new Vector3(0f, 0.03f, 0f)), cn = m.MultiplyVector(Vector3.up).normalized;
             rc.projectionMatrix = rc.CalculateObliqueMatrix(new Vector4(cn.x, cn.y, cn.z, -Vector3.Dot(cp, cn)));
             rc.cullingMatrix = proj * m;
+            // the mirror is seen through ripples and fog: render it with the Low shading path (single triplanar projection)
+            Shader.SetGlobalFloat(TierId, 0f);
             var req = new RenderPipeline.StandardRequest { destination = rt };
             if (RenderPipeline.SupportsRenderRequest(rc, req)) RenderPipeline.SubmitRenderRequest(rc, req);
             else { rc.targetTexture = rt; rc.Render(); rc.targetTexture = null; }
+            Shader.SetGlobalFloat(TierId, (int)GraphicsTier.Current);
             Renders++;
             Shader.SetGlobalTexture(TexId, rt);
             SetOn(true);
@@ -280,6 +286,7 @@ namespace Mottainai.Client
         int renderId = -1, seed = int.MinValue;
         bool requested;
         public bool Ready { get; private set; }
+        public Texture Cube => probe.realtimeTexture;
         static readonly int CubeId = Shader.PropertyToID("_MN_LakeCube"), PosId = Shader.PropertyToID("_MN_LakeCubePos"),
             MinId = Shader.PropertyToID("_MN_LakeBoxMin"), MaxId = Shader.PropertyToID("_MN_LakeBoxMax");
 

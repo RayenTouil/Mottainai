@@ -91,6 +91,7 @@ namespace Mottainai.Client
                 b.LodDistances = FoliageMeshes.Distances((Flora)k);
                 b.Radius = FoliageMeshes.Radius((Flora)k);
                 b.Static = true;
+                b.NoReflection = (Flora)k == Flora.Grass || (Flora)k == Flora.Reed; // tiny in the mirror, a third of the instances
                 flora[k] = b;
             }
         }

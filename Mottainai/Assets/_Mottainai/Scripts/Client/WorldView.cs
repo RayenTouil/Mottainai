@@ -529,7 +529,7 @@ namespace Mottainai.Client
             }
             if (havePrev) fxMap.Wake(prev, stern, WakeWidth(prevAge), WakeWidth(0f), (1f - prevAge) * prevS, strength);
             // Low tier mirror lake: fake reflection of the raft, stretched toward the camera (the shader fades it in on the lake)
-            if (GraphicsTier.Current == GfxTier.Low && WaterSim.LakeF(RaftPos.z) > 0f) fxMap.Smear(RaftPos.x, RaftPos.z - 1.1f, 1.25f, 1.9f, 1f);
+            if (GraphicsTier.Current == GfxTier.Low && WaterSim.LakeF(RaftPos.z) > 0f) fxMap.Smear(RaftPos.x, RaftPos.z - 2.3f, 1.3f, 1.4f, 1f);
             fxMap.End();
             if (ff != null) { ff.EndObstacles(); ff.Flush(); }
         }
