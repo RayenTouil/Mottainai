@@ -132,3 +132,18 @@
 - gfx v3/2: GPU Resident Drawer stays off on every tier: scenery is instanced with RenderMeshInstanced already; GRD needs BatchRendererGroup variants kept (build size) and only batches MeshRenderers.
 - gfx v3/2: pooled entities + raft crew drawn as instanced proxies grouped by mesh + submesh + material: Low draw calls 744 -> 143, SetPass 26 -> 81 (instanced draws bypass the SRP Batcher); revisit in phase 8 if SetPass costs on device.
 - gfx v3/2: wind sway + per-instance colour variation in the foliage shader from the instance origin (shared HLSL noise); vertex alpha = sway weight, 0 for the bank kit.
+- gfx v3/3: PBR shaders are hand-written HLSL (not Shader Graph): code-generated, no editor graph editing; lighting = URP UniversalFragmentPBR (shadows, SSAO, SH, reflections, Forward+ cluster loop).
+- gfx v3/3: CC0 sets from ambientCG only (Grass004, Ground110, Ground097, Rock020, Bark012, Wood097, Metal009, PaintedMetal004, Plastic010, Rubber004), packed by tools/fetch_textures.sh; zips + raw maps deleted after packing.
+- gfx v3/3: textures stacked as Texture2DArrays (terrain 4 x 2K, kit 6 x 1K): 6 bindings for every surface, instancing and SRP Batcher unaffected; masks packed R AO / G roughness / B height (terrain) or metalness (kit). No 4K (disk + user rule).
+- gfx v3/3: Low renders terrain layers at 1K through the "World" mipmap limit group (Texture2DArray supports it in 6.6); kit is 1K on every tier; High/Ultra max 2K per layer.
+- gfx v3/3: formats PC DXT1 albedo / BC5 normal / BC7 mask; Android ASTC 6x6 / 5x5 / 8x8.
+- gfx v3/3: texture detail is triplanar in scaled object space (moving objects keep their texture; non-uniform primitive scale does not stretch); terrain in world space (tiles are mirrored); Low uses the dominant projection only (3 fetches instead of 9), flat terrain uses 1 top-down fetch.
+- gfx v3/3: stylized look kept: palette colour carries the hue, the texture its luminance detail (per-preset contrast + own-colour keep); a wrap fill (0.45) on the terminator keeps the soft toy shading under PBR.
+- gfx v3/3: one surface preset table (Surf enum, 24 slots) shared by Toon (_Surface), Foliage/kit (uv0.x per vertex) and Terrain, sent as global vector arrays by MaterialLibrary.
+- gfx v3/3: wetness = height mask above the waterline (0.5 m on props, 0.9 m splash zone on banks): albedo x0.55, roughness toward 0.3.
+- gfx v3/3: subsurface = wrap + view-dependent back translucency scaled by (1 - thickness) on leaves, reeds/grass, crew (soft plastic), clear plastic bottles, glass, ice, skin; foam + shallow-water SSS belong to the phase 4 water shader.
+- gfx v3/3: plastic bottles and glass stay opaque with SSS (no transparency): keeps instancing, sorting and overdraw cheap.
+- gfx v3/3: printed CC0 can models use painted metal (metallic only in scratches): fully metallic black paint rendered black.
+- gfx v3/3: SSAO Low off; High depth-only source, half res, 4 samples, Gaussian blur, after opaques (no depth prepass on phones); Ultra depth-normals, full res, 8 samples, bilateral, lit in the shaders.
+- gfx v3/3: water queue Geometry-10 -> Transparent-499: excluded from the depth copy and from after-opaque SSAO (no AO halo on the water; depth texture ready for phase 4 shore effects).
+- gfx v3/3: temporary reflection = 32 px palette gradient cubemap (RenderSettings custom reflection) until the phase 5 evening HDRI.

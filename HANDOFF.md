@@ -5,14 +5,16 @@ Deployed URL: https://mottainai.mottainai-server.workers.dev  (server untouched 
 - Before shots: docs/graphics_v3/before_*.png (seed 4242, 5 cameras, taken from commit 833a82c = main visuals).
 - Editor bench 1080p, GTX 1650 (batchmode, GPU-synced): Low 213 / High 188 / Ultra 183 FPS, ~746 draw calls, 107k tris (draw calls over the Low budget -> Phase 2 instancing).
 - Phase 2 done: baked erosion valley tiles (`Mottainai/Graphics/Generate Bank Tiles`, QA `BankTileBaker.Validate`), instanced scatter/kit/entities/crew (`Instancer`, `InstancedProxies`), bevelled rocks/planks, smoother raft torus. Low 138 draw calls / 105k tris.
+- Phase 3 done: CC0 PBR texture arrays (`tools/fetch_textures.sh`, Low 1K / High-Ultra 2K), PBR Toon/Foliage/Terrain shaders (wetness, SSS, wrap fill), surface presets (`MaterialLibrary`), SSAO High/Ultra. QA `MaterialsQA.Validate` all pass. Bench: Low 166 / High 129 / Ultra 105 FPS, Low 139 draws / 106k tris.
 ## Engine / environment
 - Unity 6000.6.10f1 on this branch only (the only editor on this PC; the user installs nothing). C: ~11 GB free: keep Library/builds small.
 - License: close Unity Hub (tray → Quit) before batchmode; its MSIX licensing client blocks the editor's client.
 - Stop/PreCompact hooks run `git add -A` + push: personal untracked files are listed in .git/info/exclude (local only).
 ## In progress / exact next step
-- Phase 3 materials: PBR sets (CC0 ambientCG/Poly Haven, <=1K Low / 2K High / 2-4K Ultra), normal/roughness/AO, SSS leaves, terrain + foliage shaders -> PBR. Riverbed mesh moves to phase 4 (opaque water hides it today).
+- Phase 4 water: Gerstner waves, flow maps, foam (+ shallow-edge SSS), caustics, riverbed under the now-transparent-queue water, mirror lake with planar reflection (Instancer already draws for reflection cameras).
 ## Resume commands
 - Unity: `"/c/Program Files/Unity/Hub/Editor/6000.6.10f1/Editor/Unity.exe" -batchmode -projectPath Mottainai ...`
+- Materials QA: `-executeMethod Mottainai.EditorTools.MaterialsQA.Validate` (no -quit, exit 0 = pass)
 - Compile check: `UNITY_DATA="/c/Program Files/Unity/Hub/Editor/6000.6.10f1/Editor/Data" bash tools/compile_check.sh`
 - Shots/bench: `-executeMethod Mottainai.EditorTools.GraphicsShotsEditor.CaptureBatch -gfxprefix after -gfxtier low,high,ultra [-gfxbench 10] [-gfxonly 01_gameplay] [-gfxdir ../Builds/x]` (no -quit)
 - main's HANDOFF (v4 work) is unchanged on main.

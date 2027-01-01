@@ -30,5 +30,12 @@ Everything cosmetic reads the existing snapshot data. The river stays 24 m wide.
 - Meshes: bevelled rocks (smooth union of planes), chamfered planks and boxes for the bank kit, 64 x 24 raft torus. Vertex colours are stored linear (project is Linear).
 - Fallback: without the tile asset, the v3 bank boxes, tree GameObjects, reeds, rocks and hills come back.
 
+## Materials (phase 3)
+- Textures: `tools/fetch_textures.sh` downloads 10 CC0 ambientCG sets, packs them into vertical strips and deletes the zips → `Resources/Textures/PBR/{terrain,kit}_{albedo,normal,mask}.jpg` (Git LFS, 31 MB). `TextureImportRules` imports them as Texture2DArrays: terrain 4 × 2K (grass, earth, sand, rock; "World" mip group → 1K on Low), kit 6 × 1K (bark, wood, metal, paint, plastic, rubber). Mask = R AO, G roughness, B height (terrain) or metalness (kit). `library.json` = mean colour per layer.
+- Shaders (HLSL, `Shaders/Include/MottainaiPBR.hlsl` + `MottainaiPasses.hlsl`): `Mottainai/Toon` (GameObject parts, `_Surface` preset), `Mottainai/Foliage` (instanced scenery + kit, preset per vertex in uv0.x), `Mottainai/Terrain` (4 layers blended by the baked vertex masks + layer height maps). Lighting = URP `UniversalFragmentPBR` + a wrap fill (toy look) + subsurface term. Passes: Forward, ShadowCaster, DepthOnly, DepthNormals; Forward+ supported.
+- Surface presets (`MaterialLibrary.Surf`): Leaf, Blade (grass/reeds) = SSS; Bark, Wood, Rock (wet), Paint (metal scratches), Plaster, Glass, Metal, Plastic (toy crew, SSS), Rubber (inflatable raft, wet), ClearPlastic (bottles, SSS), Ice (SSS), Skin (shark, organic), Cloth, Flat; terrain Grass / Earth / Sand / Rock. Palette colour × texture luminance detail (stylized, gently desaturated).
+- Wetness: height mask above the waterline → darker, glossier (rocks, banks, raft hull, logs). AO: baked in the tile vertex colours × texture AO; SSAO High (half res, after opaques) and Ultra (depth-normals, full res); none on Low.
+- QA: `-executeMethod Mottainai.EditorTools.MaterialsQA.Validate` (no `-quit`, exit 0/1): array shape/size per tier, formats, shader passes/errors, SSAO per tier, palette means, credits, per-vertex presets. The shot rig logs `[GFXTEX]` (rendered layer size per tier) and `[GFXMAT]` (every opaque world material on a PBR shader).
+
 ## Engine
 - Unity 6000.6.10f1 on this branch only (the user's rule). Never merge it into main, which stays on 6000.3.29f1. See DECISIONS.md.
