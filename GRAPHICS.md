@@ -23,4 +23,4 @@ Everything cosmetic reads the existing snapshot data. The river stays 24 m wide.
 - Player: `Mottainai.exe -gfxshots <abs dir> -gfxprefix after -gfxtier ultra`.
 
 ## Engine
-- This PC has only Unity 6000.6.10f1. C: has 11.6 GB free, not enough to install 6000.3.29f1 with its Android modules. The branch is opened and built with 6.6. See DECISIONS.md.
+- Unity 6000.6.10f1 on this branch only (the user's rule). Never merge it into main, which stays on 6000.3.29f1. See DECISIONS.md.
