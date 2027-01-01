@@ -11,7 +11,7 @@ Deployed URL: https://mottainai.mottainai-server.workers.dev  (server untouched 
 - License: close Unity Hub (tray → Quit) before batchmode; its MSIX licensing client blocks the editor's client.
 - Stop/PreCompact hooks run `git add -A` + push: personal untracked files are listed in .git/info/exclude (local only).
 ## In progress / exact next step
-- Phase 5 light: 2K evening HDRI (CC0), scattering, bounce light, soft shadows, volumetrics; low-res lightmaps for Low/High. Check `df -h /c` first (stop < 5 GB).
+- Test APK 3.0.0-p4 / code 2 (commit 5ed08ca, `BuildTools.BuildAndroid -out ../Builds/android/Mottainai-graphicsv3-3.0.0-p4-5ed08ca.apk`): build stopped in the Gradle step, C: fell < 5 GB; intermediates kept (incremental rebuild). Waiting for the user. Then Phase 5 light: 2K evening HDRI (CC0), scattering, bounce light, soft shadows, volumetrics; low-res lightmaps for Low/High. Check `df -h /c` first (stop < 5 GB).
 ## Resume commands
 - Unity: `"/c/Program Files/Unity/Hub/Editor/6000.6.10f1/Editor/Unity.exe" -batchmode -projectPath Mottainai ...`
 - QA (no -quit, exit 0 = pass): `-executeMethod Mottainai.EditorTools.MaterialsQA.Validate` / `...WaterQA.Validate`
